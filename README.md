@@ -80,6 +80,26 @@ python tools/readme_compare.py --repeats 3
 
 [Quickstart](docs/quickstart.rst) · [Theory](docs/theory.rst) · [Inputs and outputs](docs/inputs_outputs.rst) · [Numerics](docs/numerics.rst) · [STELLOPT compatibility](docs/stellopt_compatibility.rst) · [API](docs/api.rst)
 
+## HPC and multi-device execution
+
+When multiple JAX devices are visible, `booz_xform_jax_impl` automatically
+shards independent flux surfaces across devices with `jax.shard_map` and runs
+checkpointed surface chunks (`BoozerConfig(surface_chunk=...)`) on each shard,
+keeping reverse-mode autodiff memory bounded for multi-surface quasisymmetry
+and omnigenity optimization.
+
+- **Multi-core CPUs:** XLA uses host threads by default; expose multiple
+  logical CPU devices with `XLA_FLAGS="--xla_force_host_platform_device_count=4"`.
+- **Multi-node GPUs (Slurm / NERSC Perlmutter):** call
+  `solvax.initialize_distributed()` (or `jax.distributed.initialize()`) before
+  any JAX call and launch one rank per GPU:
+
+```bash
+srun -N 2 -n 8 --gpus-per-node=4 --gpu-bind=none \
+  shifter --module=gpu,nccl-cu13-plugin --image=nvcr.io/nvidia/jax:26.10-py3 \
+  python3 run_boozer_opt.py
+```
+
 ## Citation and license
 
 Cite the Boozer-coordinate and BOOZ_XFORM literature in [the bibliography](docs/citations.rst), together with this repository. Licensed under [MIT](LICENSE).
