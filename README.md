@@ -82,19 +82,30 @@ python tools/readme_compare.py --repeats 3
 
 ## HPC and multi-device execution
 
-When multiple JAX devices are visible, `booz_xform_jax_impl` automatically
-shards independent flux surfaces across devices with `jax.shard_map` and runs
-checkpointed surface chunks (`BoozerConfig(surface_chunk=...)`) on each shard,
-keeping reverse-mode autodiff memory bounded for multi-surface quasisymmetry
-and omnigenity optimization.
+When multiple JAX devices are visible (and `jax_default_device` is not pinned)
+with at least as many flux surfaces as devices, `booz_xform_jax_impl`
+automatically shards independent surfaces across devices via `jax.shard_map`
+and executes checkpointed surface chunks on each shard.
 
+Key parameters and settings:
+- **`BoozerConfig(mboz=..., nboz=..., surface_chunk=8, memory_budget_bytes=None, trig_f32=False)`:**
+  set `surface_chunk` (e.g., `8`–`16`) or `memory_budget_bytes` to bound
+  reverse-mode AD memory per device; `trig_f32=True` halves trig-table VRAM when
+  checked for accuracy.
+- **`magnetic_only=True`:** pass as a static argument to `booz_xform_jax_impl`
+  when only `bmnc_b`/`bmns_b` are needed (e.g., quasisymmetry objectives).
+- **Hoist constants:** call `prepare_booz_xform_constants(...)` once outside
+  `jax.jit` and optimization loops.
 - **Multi-core CPUs:** XLA uses host threads by default; expose multiple
   logical CPU devices with `XLA_FLAGS="--xla_force_host_platform_device_count=4"`.
 - **Multi-node GPUs (Slurm / NERSC Perlmutter):** call
   `solvax.initialize_distributed()` (or `jax.distributed.initialize()`) before
-  any JAX call and launch one rank per GPU:
+  any JAX call, promote host inputs to global arrays
+  (`jax.make_array_from_process_local_data`), and launch one rank per GPU with
+  the interconnect NCCL plugin:
 
 ```bash
+export JAX_ENABLE_X64=1 XLA_PYTHON_CLIENT_PREALLOCATE=false
 srun -N 2 -n 8 --gpus-per-node=4 --gpu-bind=none \
   shifter --module=gpu,nccl-cu13-plugin --image=nvcr.io/nvidia/jax:26.10-py3 \
   python3 run_boozer_opt.py
