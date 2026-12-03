@@ -28,49 +28,33 @@ except ImportError:
     _SHARD_CHECK_KW = "check_rep"
 
 
-def _can_shard_surfaces(n_surf: int) -> tuple[bool, list]:
-    devices = jax.devices()
-    if len(devices) <= 1 or n_surf < len(devices):
-        return False, devices
-    if getattr(jax.config, "jax_default_device", None) is not None:
-        return False, devices
-    try:
-        from jax._src import core as _jcore
-        if any(getattr(t, "axis_name", None) is not None for t in _jcore.trace_ctx.trace_stack.upward):
-            return False, devices
-    except Exception:
-        pass
-    return True, devices
-
-
 def _shard_surfaces(local_fn, inputs, n_surf: int):
-    """Distribute independent surface transforms across devices via ``shard_map``."""
-    ok, devices = _can_shard_surfaces(n_surf)
-    if not ok:
-        return local_fn(inputs)
+    """Split independent surface transforms over the visible devices with ``shard_map``.
+
+    One device, fewer surfaces than devices, a pinned default device, or a call
+    from inside a caller's own ``shard_map`` or ``pmap`` runs ``local_fn`` as is.
+    """
+    devices = jax.devices()
     n_dev = len(devices)
+    if n_dev <= 1 or n_surf < n_dev or jax.config.jax_default_device is not None:
+        return local_fn(inputs)
     pad = (-n_surf) % n_dev
-    if pad:
-        padded = tuple(
-            jnp.pad(a, ((0, pad),) + ((0, 0),) * (a.ndim - 1), mode="edge")
-            for a in inputs
-        )
-    else:
-        padded = inputs
+    padded = tuple(
+        jnp.pad(a, ((0, pad),) + ((0, 0),) * (a.ndim - 1), mode="edge") for a in inputs
+    )
     mesh = Mesh(np.asarray(devices, dtype=object), ("surfaces",))
     rep = NamedSharding(mesh, P())
-    padded = jax.tree_util.tree_map(lambda x: jax.lax.with_sharding_constraint(x, rep), padded)
-    in_spec = tuple(P("surfaces", *([None] * (a.ndim - 1))) for a in padded)
-    out_spec = P("surfaces")
-    sharded = _SHARD_MAP(
-        local_fn,
-        mesh=mesh,
-        in_specs=(in_spec,),
-        out_specs=out_spec,
-        **{_SHARD_CHECK_KW: False},
-    )(padded)
-    sharded = jax.tree_util.tree_map(lambda x: jax.lax.with_sharding_constraint(x, rep), sharded)
-    return tuple(o[:n_surf] for o in sharded)
+    try:
+        sharded = _SHARD_MAP(
+            local_fn,
+            mesh=mesh,
+            in_specs=(tuple(P("surfaces") for _ in padded),),
+            out_specs=P("surfaces"),
+            **{_SHARD_CHECK_KW: False},
+        )(tuple(jax.lax.with_sharding_constraint(a, rep) for a in padded))
+    except ValueError:  # the caller's mesh already splits the work
+        return local_fn(inputs)
+    return tuple(jax.lax.with_sharding_constraint(o, rep)[:n_surf] for o in sharded)
 
 
 @dataclass(frozen=True)

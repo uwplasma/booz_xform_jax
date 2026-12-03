@@ -166,6 +166,6 @@ shard (compatible with ``jax.jit`` and ``jax.grad``). Call
    * - ``JAX_COMPILATION_CACHE_DIR``
      - no persistent cache
      - You rerun across jobs or processes
-   * - ``solvax.initialize_distributed()`` + ``--module=gpu,nccl-cu13-plugin``
+   * - ``jax.distributed.initialize()`` + ``--module=gpu,nccl-cu13-plugin``
      - single process
      - Multi-node Slurm/Perlmutter runs (1 rank per GPU; enables Slingshot-11 RDMA)

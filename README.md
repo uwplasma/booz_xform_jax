@@ -99,7 +99,7 @@ Key parameters and settings:
 - **Multi-core CPUs:** XLA uses host threads by default; expose multiple
   logical CPU devices with `XLA_FLAGS="--xla_force_host_platform_device_count=4"`.
 - **Multi-node GPUs (Slurm / NERSC Perlmutter):** call
-  `solvax.initialize_distributed()` (or `jax.distributed.initialize()`) before
+  `jax.distributed.initialize()` before
   any JAX call, promote host inputs to global arrays
   (`jax.make_array_from_process_local_data`), and launch one rank per GPU with
   the interconnect NCCL plugin:

@@ -704,3 +704,27 @@ def test_run_jax_magnetic_only_matches_full_output(wout_name):
         assert set(mag) == {"nfp_b", "ns_b", "ixm_b", "ixn_b", "iota_b", "buco_b", "bvco_b", "bmnc_b", "bmns_b", "jlist"}
         for name in mag:
             np.testing.assert_allclose(np.asarray(mag[name]), np.asarray(full[name]), rtol=5e-10, atol=5e-12)
+
+
+def test_surfaces_split_over_devices_match_one_device_and_nest():
+    """Three CPU devices, four surfaces (padded), and a call inside a shard_map."""
+    import subprocess
+    import sys
+
+    code = """
+import numpy as np, jax, jax.numpy as jnp
+from booz_xform_jax.jax_api import _SHARD_MAP, _shard_surfaces
+from jax.sharding import Mesh, PartitionSpec as P
+assert jax.device_count() == 3
+x = jnp.arange(8.0).reshape(4, 2)
+fn = lambda t: (jnp.sin(t[0]) * 2.0,)
+ref = np.sin(np.arange(8.0).reshape(4, 2)) * 2.0
+loss = lambda a: jnp.sum(_shard_surfaces(fn, (a,), 4)[0] ** 2)
+np.testing.assert_allclose(_shard_surfaces(fn, (x,), 4)[0], ref, rtol=1e-6)
+np.testing.assert_allclose(jax.jit(jax.grad(loss))(x), 8.0 * np.sin(x) * np.cos(x), rtol=1e-5, atol=1e-6)
+mesh = Mesh(np.asarray(jax.devices()[:1], dtype=object), ("outer",))
+nested = _SHARD_MAP(lambda a: _shard_surfaces(fn, (a,), 4)[0], mesh=mesh, in_specs=P(), out_specs=P())(x)
+np.testing.assert_allclose(nested, ref, rtol=1e-6)
+"""
+    env = dict(os.environ, XLA_FLAGS="--xla_force_host_platform_device_count=3")
+    subprocess.run([sys.executable, "-c", code], check=True, env=env)
