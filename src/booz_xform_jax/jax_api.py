@@ -28,13 +28,12 @@ except ImportError:
     _SHARD_CHECK_KW = "check_rep"
 
 
-def _shard_surfaces(local_fn, inputs, n_surf: int):
-    """Split independent surface transforms over the visible devices with ``shard_map``.
+def _shard_surfaces(local_fn, inputs, n_surf: int, devices=()):
+    """Split independent surface transforms over ``devices`` with ``shard_map``.
 
-    One device, fewer surfaces than devices, a pinned default device, or a call
-    from inside a caller's own ``shard_map`` or ``pmap`` runs ``local_fn`` as is.
+    No or one device, fewer surfaces than devices, a pinned default device, or a
+    call from inside a caller's own ``shard_map`` or ``pmap`` runs ``local_fn`` as is.
     """
-    devices = jax.devices()
     n_dev = len(devices)
     if n_dev <= 1 or n_surf < n_dev or jax.config.jax_default_device is not None:
         return local_fn(inputs)
@@ -106,7 +105,9 @@ class BoozerConfig:
     is set, in which case the chunk is the largest count whose modeled
     per-surface buffers (Boozer trig tables plus the separable projection
     intermediates) fit the budget. ``trig_f32`` stores the trig tables in
-    single precision. The environment variable the kernel used to read
+    single precision. ``devices`` (for example ``tuple(jax.local_devices())``)
+    splits the surfaces over those devices; empty keeps the device of the
+    inputs, as a caller's ``jit`` on one device requires. The environment variable the kernel used to read
     (``BOOZ_XFORM_JAX_TRIG_F32``) supplies defaults through
     :meth:`from_env` only when no config is passed.
     """
@@ -116,6 +117,7 @@ class BoozerConfig:
     surface_chunk: int | str = "auto"
     memory_budget_bytes: int | None = None
     trig_f32: bool = False
+    devices: tuple = ()
 
     def __post_init__(self):
         if isinstance(self.surface_chunk, str):
@@ -816,7 +818,7 @@ def booz_xform_jax_impl(
             o.reshape((n_chunks * chunk,) + o.shape[2:])[:n_local]
             for o in stacked)
 
-    outputs = _shard_surfaces(_eval_local, inputs, n_surf)
+    outputs = _shard_surfaces(_eval_local, inputs, n_surf, tuple(cfg.devices))
     if magnetic_only:
         bmnc_b, bmns_b, Boozer_I, Boozer_G = outputs
     else:

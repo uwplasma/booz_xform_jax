@@ -132,11 +132,12 @@ resolution-convergence checks remain necessary for either execution path.
 CPU, GPU and multi-device defaults
 ----------------------------------
 
-booz_xform_jax enables float64 at import. When multiple JAX devices are visible
-(and ``jax_default_device`` is not pinned) with ``n_surfaces >= n_devices``,
-``booz_xform_jax_impl`` automatically shards independent flux surfaces across
-devices with ``jax.shard_map`` and runs checkpointed surface chunks on each
-shard (compatible with ``jax.jit`` and ``jax.grad``). Call
+booz_xform_jax enables float64 at import. With ``BoozerConfig(devices=...)``
+naming several devices, no pinned ``jax_default_device`` and
+``n_surfaces >= n_devices``, ``booz_xform_jax_impl`` shards independent flux
+surfaces across those devices with ``jax.shard_map`` and runs checkpointed
+surface chunks on each shard (compatible with ``jax.jit`` and ``jax.grad``).
+The default ``devices=()`` keeps the device of the inputs. Call
 ``prepare_booz_xform_constants(...)`` once outside ``jax.jit`` loops.
 
 .. list-table::
@@ -148,6 +149,9 @@ shard (compatible with ``jax.jit`` and ``jax.grad``). Call
    * - ``BoozerConfig(surface_chunk=, memory_budget_bytes=)``
      - ``"auto"`` (all local surfaces in one batch)
      - Reverse-mode AD or large surface counts: set ``surface_chunk=8`` (or a byte budget) to checkpoint chunks per device
+   * - ``BoozerConfig(devices=)``
+     - ``()`` (the device of the inputs)
+     - Many surfaces and several devices: ``tuple(jax.local_devices())``
    * - ``magnetic_only=True``
      - ``False``
      - Quasisymmetry/omnigenity objectives that only need ``bmnc_b``/``bmns_b`` (treat as static under ``jax.jit``)

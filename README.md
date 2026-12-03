@@ -82,13 +82,16 @@ python tools/readme_compare.py --repeats 3
 
 ## HPC and multi-device execution
 
-When multiple JAX devices are visible (and `jax_default_device` is not pinned)
-with at least as many flux surfaces as devices, `booz_xform_jax_impl`
-automatically shards independent surfaces across devices via `jax.shard_map`
-and executes checkpointed surface chunks on each shard.
+With `BoozerConfig(..., devices=tuple(jax.local_devices()))` and at least as many
+flux surfaces as devices, `booz_xform_jax_impl` shards independent surfaces across
+those devices via `jax.shard_map` and executes checkpointed surface chunks on each
+shard. The default `devices=()` keeps the transform on the device of its inputs,
+so it composes with a caller's `jit` on one device; a pinned `jax_default_device`
+also keeps one device. Pass `tuple(jax.devices())` for every device of a
+`jax.distributed` run.
 
 Key parameters and settings:
-- **`BoozerConfig(mboz=..., nboz=..., surface_chunk=8, memory_budget_bytes=None, trig_f32=False)`:**
+- **`BoozerConfig(mboz=..., nboz=..., surface_chunk=8, memory_budget_bytes=None, trig_f32=False, devices=())`:**
   set `surface_chunk` (e.g., `8`–`16`) or `memory_budget_bytes` to bound
   reverse-mode AD memory per device; `trig_f32=True` halves trig-table VRAM when
   checked for accuracy.
