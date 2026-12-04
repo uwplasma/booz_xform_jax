@@ -80,6 +80,40 @@ python tools/readme_compare.py --repeats 3
 
 [Quickstart](docs/quickstart.rst) · [Theory](docs/theory.rst) · [Inputs and outputs](docs/inputs_outputs.rst) · [Numerics](docs/numerics.rst) · [STELLOPT compatibility](docs/stellopt_compatibility.rst) · [API](docs/api.rst)
 
+## HPC and multi-device execution
+
+With `BoozerConfig(..., devices=tuple(jax.local_devices()))` and at least as many
+flux surfaces as devices, `booz_xform_jax_impl` shards independent surfaces across
+those devices via `jax.shard_map` and executes checkpointed surface chunks on each
+shard. The default `devices=()` keeps the transform on the device of its inputs,
+so it composes with a caller's `jit` on one device; a pinned `jax_default_device`
+also keeps one device. Pass `tuple(jax.devices())` for every device of a
+`jax.distributed` run.
+
+Key parameters and settings:
+- **`BoozerConfig(mboz=..., nboz=..., surface_chunk=8, memory_budget_bytes=None, trig_f32=False, devices=())`:**
+  set `surface_chunk` (e.g., `8`–`16`) or `memory_budget_bytes` to bound
+  reverse-mode AD memory per device; `trig_f32=True` halves trig-table VRAM when
+  checked for accuracy.
+- **`magnetic_only=True`:** pass as a static argument to `booz_xform_jax_impl`
+  when only `bmnc_b`/`bmns_b` are needed (e.g., quasisymmetry objectives).
+- **Hoist constants:** call `prepare_booz_xform_constants(...)` once outside
+  `jax.jit` and optimization loops.
+- **Multi-core CPUs:** XLA uses host threads by default; expose multiple
+  logical CPU devices with `XLA_FLAGS="--xla_force_host_platform_device_count=4"`.
+- **Multi-node GPUs (Slurm / NERSC Perlmutter):** call
+  `jax.distributed.initialize()` before
+  any JAX call, promote host inputs to global arrays
+  (`jax.make_array_from_process_local_data`), and launch one rank per GPU with
+  the interconnect NCCL plugin:
+
+```bash
+export JAX_ENABLE_X64=1 XLA_PYTHON_CLIENT_PREALLOCATE=false
+srun -N 2 -n 8 --gpus-per-node=4 --gpu-bind=none \
+  shifter --module=gpu,nccl-cu13-plugin --image=nvcr.io/nvidia/jax:26.10-py3 \
+  python3 run_boozer_opt.py
+```
+
 ## Citation and license
 
 Cite the Boozer-coordinate and BOOZ_XFORM literature in [the bibliography](docs/citations.rst), together with this repository. Licensed under [MIT](LICENSE).

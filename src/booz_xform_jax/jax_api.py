@@ -15,8 +15,45 @@ import os
 
 import jax
 import jax.numpy as jnp
+from jax.sharding import Mesh, NamedSharding, PartitionSpec as P
+import numpy as np
 
 from .trig import _init_trig
+
+try:
+    from jax import shard_map as _SHARD_MAP
+    _SHARD_CHECK_KW = "check_vma"
+except ImportError:
+    from jax.experimental.shard_map import shard_map as _SHARD_MAP
+    _SHARD_CHECK_KW = "check_rep"
+
+
+def _shard_surfaces(local_fn, inputs, n_surf: int, devices=()):
+    """Split independent surface transforms over ``devices`` with ``shard_map``.
+
+    No or one device, fewer surfaces than devices, a pinned default device, or a
+    call from inside a caller's own ``shard_map`` or ``pmap`` runs ``local_fn`` as is.
+    """
+    n_dev = len(devices)
+    if n_dev <= 1 or n_surf < n_dev or jax.config.jax_default_device is not None:
+        return local_fn(inputs)
+    pad = (-n_surf) % n_dev
+    padded = tuple(
+        jnp.pad(a, ((0, pad),) + ((0, 0),) * (a.ndim - 1), mode="edge") for a in inputs
+    )
+    mesh = Mesh(np.asarray(devices, dtype=object), ("surfaces",))
+    rep = NamedSharding(mesh, P())
+    try:
+        sharded = _SHARD_MAP(
+            local_fn,
+            mesh=mesh,
+            in_specs=(tuple(P("surfaces") for _ in padded),),
+            out_specs=P("surfaces"),
+            **{_SHARD_CHECK_KW: False},
+        )(tuple(jax.lax.with_sharding_constraint(a, rep) for a in padded))
+    except ValueError:  # the caller's mesh already splits the work
+        return local_fn(inputs)
+    return tuple(jax.lax.with_sharding_constraint(o, rep)[:n_surf] for o in sharded)
 
 
 @dataclass(frozen=True)
@@ -68,7 +105,9 @@ class BoozerConfig:
     is set, in which case the chunk is the largest count whose modeled
     per-surface buffers (Boozer trig tables plus the separable projection
     intermediates) fit the budget. ``trig_f32`` stores the trig tables in
-    single precision. The environment variable the kernel used to read
+    single precision. ``devices`` (for example ``tuple(jax.local_devices())``)
+    splits the surfaces over those devices; empty keeps the device of the
+    inputs, as a caller's ``jit`` on one device requires. The environment variable the kernel used to read
     (``BOOZ_XFORM_JAX_TRIG_F32``) supplies defaults through
     :meth:`from_env` only when no config is passed.
     """
@@ -78,6 +117,7 @@ class BoozerConfig:
     surface_chunk: int | str = "auto"
     memory_budget_bytes: int | None = None
     trig_f32: bool = False
+    devices: tuple = ()
 
     def __post_init__(self):
         if isinstance(self.surface_chunk, str):
@@ -175,6 +215,7 @@ def _build_tables(constants: BoozXformConstants, grids: BoozXformGrids,
         "n_non_f": xn_non_j.astype(jnp.float64),
         "m_nyq_f": xm_nyq_j.astype(jnp.float64),
         "n_nyq_f": xn_nyq_j.astype(jnp.float64),
+        "idx00": jnp.where((xm_nyq_j == 0) & (xn_nyq_j == 0), size=1)[0][0],
         "idx_theta0": jnp.arange(0, constants.nzeta),
         "idx_thetapi": jnp.arange(
             (constants.nu2_b - 1) * constants.nzeta,
@@ -434,6 +475,7 @@ def _surface_transform(
     bmns: Optional[jnp.ndarray] = None,
     bsubumns: Optional[jnp.ndarray] = None,
     bsubvmns: Optional[jnp.ndarray] = None,
+    idx00: Optional[jnp.ndarray] = None,
     trig_f32: bool = False,
     magnetic_only: bool = False,
 ) -> Tuple[jnp.ndarray, ...]:
@@ -443,7 +485,8 @@ def _surface_transform(
     zeta_grid = grids.zeta_grid
 
     # Boozer I/G from m=n=0 Nyquist mode
-    idx00 = jnp.where((m_nyq_f == 0) & (n_nyq_f == 0), size=1)[0][0]
+    if idx00 is None:
+        idx00 = jnp.where((m_nyq_f == 0) & (n_nyq_f == 0), size=1)[0][0]
     Boozer_I = bsubumnc[idx00]
     Boozer_G = bsubvmnc[idx00]
 
@@ -727,6 +770,7 @@ def booz_xform_jax_impl(
             bmns=_bmns,
             bsubumns=_bsubumns,
             bsubvmns=_bsubvmns,
+            idx00=tables["idx00"],
             trig_f32=trig_f32,
             magnetic_only=magnetic_only,
         )
@@ -746,16 +790,18 @@ def booz_xform_jax_impl(
     )
     n_surf = int(rmnc.shape[0])
     chunk = _resolve_surface_chunk(cfg, constants, n_surf)
-    if chunk >= n_surf:
-        outputs = vmap_fn(*inputs)
-    else:
+
+    def _eval_local(local_inputs):
+        n_local = int(local_inputs[0].shape[0])
+        if chunk >= n_local:
+            return vmap_fn(*local_inputs)
         # lax.map over fixed-size surface blocks: one compiled body, buffers
         # bounded by the chunk instead of the full selection. The tail pad
         # replicates the last surface (well-conditioned, unlike zeros, whose
         # 1/B would poison reverse-mode through the padded rows) and is
         # sliced away, value and cotangent alike, by the crop below.
-        n_chunks = -(-n_surf // chunk)
-        pad = n_chunks * chunk - n_surf
+        n_chunks = -(-n_local // chunk)
+        pad = n_chunks * chunk - n_local
 
         def _blocked(a):
             padded = jnp.pad(
@@ -767,10 +813,12 @@ def booz_xform_jax_impl(
         # storing them for every block.
         stacked = jax.lax.map(
             jax.checkpoint(lambda block: vmap_fn(*block)),
-            tuple(_blocked(a) for a in inputs))
-        outputs = tuple(
-            o.reshape((n_chunks * chunk,) + o.shape[2:])[:n_surf]
+            tuple(_blocked(a) for a in local_inputs))
+        return tuple(
+            o.reshape((n_chunks * chunk,) + o.shape[2:])[:n_local]
             for o in stacked)
+
+    outputs = _shard_surfaces(_eval_local, inputs, n_surf, tuple(cfg.devices))
     if magnetic_only:
         bmnc_b, bmns_b, Boozer_I, Boozer_G = outputs
     else:

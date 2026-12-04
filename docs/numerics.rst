@@ -132,7 +132,13 @@ resolution-convergence checks remain necessary for either execution path.
 CPU, GPU and multi-device defaults
 ----------------------------------
 
-booz_xform_jax enables float64 at import and runs one transform on JAX's default device: one GPU when a CUDA ``jaxlib`` is installed, else the CPU. It does not split work across devices or set a persistent compilation cache.
+booz_xform_jax enables float64 at import. With ``BoozerConfig(devices=...)``
+naming several devices, no pinned ``jax_default_device`` and
+``n_surfaces >= n_devices``, ``booz_xform_jax_impl`` shards independent flux
+surfaces across those devices with ``jax.shard_map`` and runs checkpointed
+surface chunks on each shard (compatible with ``jax.jit`` and ``jax.grad``).
+The default ``devices=()`` keeps the device of the inputs. Call
+``prepare_booz_xform_constants(...)`` once outside ``jax.jit`` loops.
 
 .. list-table::
    :header-rows: 1
@@ -140,18 +146,30 @@ booz_xform_jax enables float64 at import and runs one transform on JAX's default
    * - Setting
      - Default
      - Change it when
+   * - ``BoozerConfig(surface_chunk=, memory_budget_bytes=)``
+     - ``"auto"`` (all local surfaces in one batch)
+     - Reverse-mode AD or large surface counts: set ``surface_chunk=8`` (or a byte budget) to checkpoint chunks per device
+   * - ``BoozerConfig(devices=)``
+     - ``()`` (the device of the inputs)
+     - Many surfaces and several devices: ``tuple(jax.local_devices())``
+   * - ``magnetic_only=True``
+     - ``False``
+     - Quasisymmetry/omnigenity objectives that only need ``bmnc_b``/``bmns_b`` (treat as static under ``jax.jit``)
+   * - ``trig_f32``
+     - ``False`` (float64 tables)
+     - Memory is tight and you have checked accuracy
    * - ``JAX_PLATFORMS=cpu``
      - GPU when a CUDA ``jaxlib`` is installed
-     - One-off transforms, where the compile dominates; the README lists first and warm calls
-   * - ``surface_chunk``, ``memory_budget_bytes``
-     - ``"auto"``: all surfaces in one batch
-     - Memory runs out: set a budget or chunk
-   * - ``trig_f32``
-     - float64 tables
-     - Memory is tight and you have checked accuracy
+     - One-off transforms, where compile time dominates
+   * - ``XLA_FLAGS="--xla_force_host_platform_device_count=N"``
+     - 1 host CPU device
+     - Multi-core CPU sharding across ``N`` logical devices (e.g., ``N=4``)
    * - ``XLA_PYTHON_CLIENT_PREALLOCATE=false``
      - JAX preallocates most GPU memory
-     - Several processes share one GPU
+     - Several processes share GPUs or multi-rank HPC runs
    * - ``JAX_COMPILATION_CACHE_DIR``
      - no persistent cache
-     - You rerun in new processes
+     - You rerun across jobs or processes
+   * - ``jax.distributed.initialize()`` + ``--module=gpu,nccl-cu13-plugin``
+     - single process
+     - Multi-node Slurm/Perlmutter runs (1 rank per GPU; enables Slingshot-11 RDMA)
