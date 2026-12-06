@@ -41,6 +41,13 @@ PROSE_WORDS = re.compile(
     re.IGNORECASE,
 )
 
+GERUND_TAIL = re.compile(
+    r",\s+(?:allowing|enabling|ensuring|giving|making|providing|reducing|yielding)"
+    r"\s+(?:a|an|the|each|every|it|them|this|that|you|users|callers|us|both)\b",
+    re.IGNORECASE,
+)
+EXCLAMATION = re.compile(r"(?<!\w)!(?!\[|=)|\w!(?=[\s.,;:)\"']|$)")
+
 
 def _prose_lines(text, *, rst):
     fence = None
@@ -55,6 +62,8 @@ def _prose_lines(text, *, rst):
         if rst and (re.match(r"\.\. (?:code(?:-block)?|sourcecode|math|raw)::", stripped)
                     or stripped.endswith("::")):
             indent = leading
+        if fence is None and stripped.startswith("$$") and stripped.count("$$") == 2:
+            continue
         marker = re.match(r"^(`{3,}|~{3,}|\$\$)", stripped)
         if marker:
             token = marker[0][0]
@@ -87,8 +96,24 @@ def test_prose_is_clean():
         else:
             continue
         for offset, text, rst in parts:
+            previous, previous_line = "", 0
             for lineno, line in _prose_lines(text, rst=rst):
-                hit = PROSE_WORDS.search(line)
-                if hit or "—" in line:
-                    bad.append(f"{rel}:{offset + lineno}: {hit[0] if hit else 'em dash'}")
+                prefix = previous + " " if lineno == previous_line + 1 else ""
+                issue = None
+                if hit := PROSE_WORDS.search(line):
+                    issue = hit[0]
+                elif "—" in line:
+                    issue = "em dash"
+                elif EXCLAMATION.search(line):
+                    issue = "exclamation mark"
+                elif any(match.end() > len(prefix) for match in GERUND_TAIL.finditer(prefix + line)):
+                    issue = "trailing gerund phrase"
+                if issue:
+                    bad.append(f"{rel}:{offset + lineno}: {issue}")
+                previous, previous_line = line, lineno
     assert not bad, "\n".join(bad)
+
+
+def test_prose_resumes_after_a_single_line_math_block():
+    text = "Before math.\n$$x = 1$$\nAfter math."
+    assert list(_prose_lines(text, rst=False)) == [(1, "Before math."), (3, "After math.")]
