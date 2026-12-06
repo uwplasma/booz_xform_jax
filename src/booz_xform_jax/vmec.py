@@ -266,7 +266,7 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
     bsubvmnc0 = _np.asarray(bsubvmnc0)
     bsubvmns0 = _np.asarray(bsubvmns0)
 
-    # Determine mnmax from rmnc0, allowing both (ns_full, mnmax)
+    # Determine mnmax from rmnc0. Support both (ns_full, mnmax)
     # and (mnmax, ns_full) layouts.  read_wout() stores a layout hint
     # from NetCDF dimension names so square arrays are not ambiguous.
     nonnyq_layout = getattr(self, "_vmec_nonnyq_layout", None)

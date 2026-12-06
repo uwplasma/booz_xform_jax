@@ -106,7 +106,7 @@ class BoozerPlan:
     """Reusable static plan: mode tables, angle grids, and trig tables.
 
     Built once per (config, mode lists, ``nfp``, ``asym``) and reused across
-    surfaces, equilibrium iterates, and optimization steps — the tables are
+    surfaces, equilibrium iterates, and optimization steps. The tables are
     pure functions of the static resolution, and hoisting them out of the
     per-call trace keeps them out of every compiled program. Physical
     coefficients never live in the plan.
@@ -236,10 +236,10 @@ def _resolve_surface_chunk(config: BoozerConfig,
     """Deterministic chunk choice; logs what it picked and why.
 
     The buffer model counts the dominant per-surface tensors of the
-    separable contraction — the Boozer trig tables
+    separable contraction. It includes the Boozer trig tables
     (``points x (mboz+1)`` / ``points x (nboz+1)``, cos and sin) and the
     zeta-contracted projection intermediates
-    (``points x (nboz+1) x fields`` with ten field slots) — with a
+    (``points x (nboz+1) x fields`` with ten field slots), with a
     factor-four headroom for what XLA materializes alongside them. Host
     RSS is never consulted (it says nothing about accelerator capacity).
     """

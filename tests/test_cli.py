@@ -9,7 +9,7 @@ different surfaces, so these tests probe the binary's convention and refuse to
 run against the wrong one rather than reporting a spurious difference.
 
 Point ``BOOZ_XFORM_REFERENCE_BIN`` at a STELLOPT build to run this suite. The
-external-equilibrium cases additionally need ``BOOZ_XFORM_EXTRA_WOUT_DIR`` to
+external-equilibrium cases need ``BOOZ_XFORM_EXTRA_WOUT_DIR`` to
 name a directory holding the wout files they use.
 """
 
