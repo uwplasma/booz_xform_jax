@@ -359,7 +359,7 @@ class Booz_xform:
     # invalidate them when mboz, nboz, nfp or asym change between runs.
     _mode_list_key: Optional[tuple] = field(default=None, repr=False)
     _grid_key: Optional[tuple] = field(default=None, repr=False)
-    ns_vmec: Optional[int] = None
+    ns_vmec: Optional[int] = field(default=None, repr=False, init=False)
 
     def __setattr__(self, name, value):
         # A misspelled setting (``b.mbozz = 20``) raises instead of being ignored.

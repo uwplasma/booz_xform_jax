@@ -447,5 +447,16 @@ def test_missing_or_wrong_inputs_name_the_fix(tmp_path: Path, capsys) -> None:
         b.read_wout(str(TEST_DIR / "boozmn_circular_tokamak.nc"))
     with pytest.raises(ValueError, match="not a NetCDF file"):
         b.read_wout(str(TEST_DIR / "input.circular_tokamak"))
+    with pytest.raises(IsADirectoryError):
+        b.read_wout(str(tmp_path))
+    locked = tmp_path / "wout_locked.nc"
+    shutil.copy(TEST_DIR / "wout_circular_tokamak.nc", locked)
+    locked.chmod(0)
+    try:
+        if not os.access(locked, os.R_OK):  # root ignores the mode
+            with pytest.raises(PermissionError):
+                b.read_wout(str(locked))
+    finally:
+        locked.chmod(0o600)
     with pytest.raises(TypeError, match=r"use read_wout\(path\)"):
         b.read_wout_data(str(TEST_DIR / "wout_circular_tokamak.nc"))

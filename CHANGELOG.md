@@ -4,6 +4,13 @@ Releases before 0.4.0 are described in their GitHub release notes.
 
 ## Unreleased
 
+Behaviour changes:
+
+- Assigning a public attribute that is not a `Booz_xform` setting raises `AttributeError` (with the closest setting name); it was stored and ignored. Private names (leading underscore) are unaffected.
+- `read_wout` raises `ValueError` for a file that is not NetCDF or lacks wout variables (it raised `OSError` or `KeyError`); missing, unreadable and directory paths still raise `FileNotFoundError`, `PermissionError` and `IsADirectoryError`. `read_wout_data` given a path raises `TypeError`; `load_boozmn` given a non-boozmn file raises `ValueError` (it raised `KeyError`).
+
+Other changes:
+
 - Missing or wrong inputs name what is missing and how to supply it: the CLI lists the wout files it looked for and the expected `in_booz` layout, `read_wout` rejects a non-NetCDF or non-wout file (a boozmn file, for example) with `ValueError`, `read_wout_data` given a path raises `TypeError` pointing to `read_wout`, `load_boozmn` rejects a file without the boozmn variables, and the plotting functions give the matplotlib install command.
 - Setting an attribute that is not a `Booz_xform` setting (`b.mbozz = 20`) raises `AttributeError` with the closest setting name instead of being ignored.
 

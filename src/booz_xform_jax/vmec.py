@@ -624,6 +624,9 @@ def read_wout(self, filename: str, flux: bool = False) -> None:
         :func:`init_from_vmec`.  When ``False``, these arrays are
         ignored.
     """
+    # Missing, unreadable and directory paths raise their own OSError subclass.
+    with open(filename, "rb"):
+        pass
     # Open file via netCDF4 or SciPy
     try:
         if netCDF4 is not None:
@@ -634,13 +637,11 @@ def read_wout(self, filename: str, flux: bool = False) -> None:
             use_scipy = True
         else:
             raise RuntimeError('No NetCDF reader available. Install one with: pip install "netCDF4"')
-    except FileNotFoundError:
-        raise
     except (OSError, TypeError, ValueError) as exc:
         raise ValueError(
             f"{filename!s} is not a NetCDF file; read_wout expects a VMEC wout_*.nc file"
         ) from exc
-    missing = sorted({"nfp", "mpol", "ntor", "xm", "xn", "xm_nyq", "xn_nyq", "ns", "rmnc", "zmns",
+    missing = sorted({"nfp", "mpol", "ntor", "mnmax", "mnmax_nyq", "xm", "xn", "xm_nyq", "xn_nyq", "ns", "rmnc", "zmns",
                       "lmns", "bmnc", "bsubumnc", "bsubvmnc", "iotas"} - set(ds.variables))
     if missing:
         ds.close()
