@@ -2,7 +2,7 @@
 
 Releases before 0.4.0 are described in their GitHub release notes.
 
-## Unreleased
+## 0.6.0 - 2026-12-06
 
 Behaviour changes:
 
