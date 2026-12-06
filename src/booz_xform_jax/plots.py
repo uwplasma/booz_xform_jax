@@ -37,6 +37,7 @@ try:
     from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
 except ImportError:
     plt = None  # type: ignore
+_NO_MATPLOTLIB = 'matplotlib is required for plotting. Install it with: pip install "matplotlib"'
 
 # Import the Booz_xform class from the core module.  This import is
 # deferred to support the modular structure of the package.
@@ -108,7 +109,7 @@ def surfplot(
         functions.
     """
     if plt is None:
-        raise RuntimeError("matplotlib is required for plotting")
+        raise RuntimeError(_NO_MATPLOTLIB)
     b = handle_b_input(b)
     # Create meshgrid of Boozer angles
     theta1d = np.linspace(0, 2 * np.pi, ntheta)
@@ -192,7 +193,7 @@ def symplot(
         Additional keyword arguments passed to ``plt.plot``.
     """
     if plt is None:
-        raise RuntimeError("matplotlib is required for plotting")
+        raise RuntimeError(_NO_MATPLOTLIB)
     b = handle_b_input(b)
     legend_args = legend_args or {}
     if ymin is None:
@@ -346,7 +347,7 @@ def modeplot(
         Additional keyword arguments passed to ``plt.plot``.
     """
     if plt is None:
-        raise RuntimeError("matplotlib is required for plotting")
+        raise RuntimeError(_NO_MATPLOTLIB)
     b = handle_b_input(b)
     legend_args = legend_args or {}
     if ymin is None:

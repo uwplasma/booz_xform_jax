@@ -2,6 +2,11 @@
 
 Releases before 0.4.0 are described in their GitHub release notes.
 
+## Unreleased
+
+- Missing or wrong inputs name what is missing and how to supply it: the CLI lists the wout files it looked for and the expected `in_booz` layout, `read_wout` rejects a non-NetCDF or non-wout file (a boozmn file, for example) with `ValueError`, `read_wout_data` given a path raises `TypeError` pointing to `read_wout`, `load_boozmn` rejects a file without the boozmn variables, and the plotting functions give the matplotlib install command.
+- Setting an attribute that is not a `Booz_xform` setting (`b.mbozz = 20`) raises `AttributeError` with the closest setting name instead of being ignored.
+
 ## 0.5.3 - 2026-11-16
 
 - With `surface_chunk` set, each block of surfaces is checkpointed, so reverse-mode memory is bounded by the chunk instead of the full surface selection (#24). The forward pass and the default `surface_chunk="auto"` path are unchanged.

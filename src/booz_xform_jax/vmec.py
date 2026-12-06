@@ -14,6 +14,8 @@ delegate to these functions.
 
 from __future__ import annotations
 
+import os
+
 import numpy as _np
 from typing import Optional
 
@@ -623,14 +625,29 @@ def read_wout(self, filename: str, flux: bool = False) -> None:
         ignored.
     """
     # Open file via netCDF4 or SciPy
-    if netCDF4 is not None:
-        ds = netCDF4.Dataset(filename, 'r')  # type: ignore
-        use_scipy = False
-    elif netcdf_file is not None:
-        ds = netcdf_file(filename, 'r', mmap=False)  # type: ignore
-        use_scipy = True
-    else:
-        raise RuntimeError("No NetCDF reader available. Install netCDF4 or SciPy.")
+    try:
+        if netCDF4 is not None:
+            ds = netCDF4.Dataset(filename, 'r')  # type: ignore
+            use_scipy = False
+        elif netcdf_file is not None:
+            ds = netcdf_file(filename, 'r', mmap=False)  # type: ignore
+            use_scipy = True
+        else:
+            raise RuntimeError('No NetCDF reader available. Install one with: pip install "netCDF4"')
+    except FileNotFoundError:
+        raise
+    except (OSError, TypeError, ValueError) as exc:
+        raise ValueError(
+            f"{filename!s} is not a NetCDF file; read_wout expects a VMEC wout_*.nc file"
+        ) from exc
+    missing = sorted({"nfp", "mpol", "ntor", "xm", "xn", "xm_nyq", "xn_nyq", "ns", "rmnc", "zmns",
+                      "lmns", "bmnc", "bsubumnc", "bsubvmnc", "iotas"} - set(ds.variables))
+    if missing:
+        ds.close()
+        raise ValueError(
+            f"{filename!s} is not a VMEC wout file (missing variables: {', '.join(missing)}). "
+            "For a boozmn file use read_boozmn(); for an in-memory wout object use read_wout_data()."
+        )
     
     if self.verbose > 0:
         print(f"[booz_xform_jax] Reading wout file: {filename}")
@@ -764,6 +781,10 @@ def read_wout_data(self, wout, flux: bool = False) -> None:
         required fields are unavailable, the profiles are silently skipped
         to match ``read_wout`` behavior.
     """
+    if isinstance(wout, (str, bytes, os.PathLike)):
+        raise TypeError(
+            "read_wout_data expects an in-memory wout object; for a file path use read_wout(path)"
+        )
     if self.verbose > 0:
         print("[booz_xform_jax] Reading wout data from object")
 
