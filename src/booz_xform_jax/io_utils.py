@@ -218,6 +218,15 @@ def load_boozmn(filename) -> dict:
         ) from e
     with nc.Dataset(str(filename), 'r') as ds:
         v = ds.variables
+        required = ("lasym__logical__", "nfp_b", "mboz_b", "nboz_b", "ixm_b", "ixn_b",
+                    "jlist", "iota_b", "buco_b", "bvco_b") + _BOOZMN_SPECTRA
+        missing = [name for name in required if name not in v]
+        if missing:
+            raise ValueError(
+                f"{filename} is not a boozmn file (missing variables: {', '.join(missing)}). "
+                "Convert a VMEC wout file first: xbooz_xform in_booz.<ext>, or "
+                "Booz_xform.read_wout(), run() and write_boozmn()."
+            )
         out = {"lasym": bool(v['lasym__logical__'][...].item())}
         for name in _BOOZMN_SCALARS:
             if name in v:

@@ -82,7 +82,11 @@ def _resolve_wout_path(file_or_extension: str, *, input_dir: Path) -> Path:
 
     resolved = _iter_existing(candidates)
     if resolved is None:
-        raise FileNotFoundError(f"Could not find VMEC output for extension '{raw}'")
+        tried = ", ".join(sorted({p.name for p in candidates}))
+        raise FileNotFoundError(
+            f"Could not find VMEC output for extension '{raw}' (looked for {tried} in "
+            f"{input_dir} and the current directory)"
+        )
     return resolved
 
 
@@ -102,24 +106,27 @@ def _normalize_output_extension(file_or_extension: str) -> str:
 
 def _parse_input_file(path: Path) -> tuple[int, int, str, list[int] | None, bool]:
     """Parse a legacy ``in_booz`` file."""
+    expected = (
+        f"Error reading input file '{path}' in booz_xform: expected an in_booz text file with "
+        "'mboz nboz' on line 1 and the wout extension or filename on line 2 "
+        "(see booz_xform_jax -h)"
+    )
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
+    except UnicodeDecodeError as exc:
+        raise ValueError(expected) from exc
     except OSError as exc:
-        raise OSError("Error opening input file in booz_xform") from exc
+        raise OSError(f"Error opening input file '{path}' in booz_xform: {exc.strerror}") from exc
 
     nonempty = [line.strip() for line in lines if line.strip()]
-    if len(nonempty) < 2:
-        raise ValueError("Error reading input file in booz_xform")
-
-    first = nonempty[0].split()
-    if len(first) < 2:
-        raise ValueError("Error reading input file in booz_xform")
-
+    first = nonempty[0].split() if nonempty else []
     try:
         mboz = int(first[0])
         nboz = int(first[1])
-    except ValueError as exc:
-        raise ValueError("Error reading input file in booz_xform") from exc
+    except (IndexError, ValueError) as exc:
+        raise ValueError(expected) from exc
+    if len(nonempty) < 2:
+        raise ValueError(expected)
 
     extension = nonempty[1].strip().strip("\"'")
     remainder = "\n".join(nonempty[2:])
@@ -183,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         print(HELP_TEXT, end="")
         return 0
 
-    if len(argv) > 2:
+    if len(argv) > 2 or argv[0].startswith("-"):
         print("Invalid command line in calling booz_xform_jax")
         print("Type booz_xform_jax -h to get more information")
         return 1

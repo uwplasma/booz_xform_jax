@@ -424,3 +424,39 @@ def test_cli_matches_reference_for_external_generated_inputs(
         wout_source=wout_source,
     )
     _assert_cli_parity(tmp_path, input_name=input_name, output_name=output_name)
+
+
+def test_missing_or_wrong_inputs_name_the_fix(tmp_path: Path, capsys) -> None:
+    from booz_xform_jax import Booz_xform
+    from booz_xform_jax.cli import _parse_input_file, _resolve_wout_path, main
+    from booz_xform_jax.io_utils import load_boozmn
+
+    with pytest.raises(FileNotFoundError, match=r"looked for .*wout_nope\.nc"):
+        _resolve_wout_path("nope", input_dir=tmp_path)
+    (tmp_path / "in_booz.bad").write_text("12\n")
+    with pytest.raises(ValueError, match="'mboz nboz' on line 1"):
+        _parse_input_file(tmp_path / "in_booz.bad")
+    assert main(["--bogus"]) == 1 and "Invalid command line" in capsys.readouterr().out
+
+    b = Booz_xform()
+    with pytest.raises(AttributeError, match="Did you mean 'mboz'"):
+        b.mbozz = 20
+    with pytest.raises(ValueError, match="not a boozmn file"):
+        load_boozmn(TEST_DIR / "wout_circular_tokamak.nc")
+    with pytest.raises(ValueError, match="not a VMEC wout file"):
+        b.read_wout(str(TEST_DIR / "boozmn_circular_tokamak.nc"))
+    with pytest.raises(ValueError, match="not a NetCDF file"):
+        b.read_wout(str(TEST_DIR / "input.circular_tokamak"))
+    with pytest.raises(IsADirectoryError):
+        b.read_wout(str(tmp_path))
+    locked = tmp_path / "wout_locked.nc"
+    shutil.copy(TEST_DIR / "wout_circular_tokamak.nc", locked)
+    locked.chmod(0)
+    try:
+        if not os.access(locked, os.R_OK):  # root ignores the mode
+            with pytest.raises(PermissionError):
+                b.read_wout(str(locked))
+    finally:
+        locked.chmod(0o600)
+    with pytest.raises(TypeError, match=r"use read_wout\(path\)"):
+        b.read_wout_data(str(TEST_DIR / "wout_circular_tokamak.nc"))

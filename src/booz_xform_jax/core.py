@@ -98,6 +98,8 @@ published BOOZ_XFORM theory and to the original implementation.
 
 from __future__ import annotations
 
+import difflib
+
 import numpy as _np
 from dataclasses import dataclass, field
 from typing import Iterable, List, Optional
@@ -357,6 +359,15 @@ class Booz_xform:
     # invalidate them when mboz, nboz, nfp or asym change between runs.
     _mode_list_key: Optional[tuple] = field(default=None, repr=False)
     _grid_key: Optional[tuple] = field(default=None, repr=False)
+    ns_vmec: Optional[int] = field(default=None, repr=False, init=False)
+
+    def __setattr__(self, name, value):
+        # A misspelled setting (``b.mbozz = 20``) raises instead of being ignored.
+        if not name.startswith("_") and name not in self.__dataclass_fields__:
+            close = difflib.get_close_matches(name, list(self.__dataclass_fields__), n=1)
+            hint = f" Did you mean '{close[0]}'?" if close else ""
+            raise AttributeError(f"Booz_xform has no setting '{name}'.{hint}")
+        object.__setattr__(self, name, value)
 
     # ------------------------------------------------------------------
     # Delegated methods from external modules
