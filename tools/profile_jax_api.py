@@ -14,7 +14,7 @@ Usage::
     python tools/profile_jax_api.py --resolutions 8 --surfaces 5 \\
         --cases li383_sym --trace-dir profiles/trace
 
-``--trace-dir`` additionally captures a TensorBoard trace of one warm value
+``--trace-dir`` captures a TensorBoard trace of one warm value
 call per profiled cell; narrow the matrix when tracing.
 """
 

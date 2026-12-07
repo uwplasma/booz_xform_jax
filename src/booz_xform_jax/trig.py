@@ -23,7 +23,7 @@ def _init_trig_np(
     nmax: int,
     nfp: int,
 ) -> tuple[_np.ndarray, _np.ndarray, _np.ndarray, _np.ndarray]:
-    """Pure-NumPy version of :func:`_init_trig` — no JAX dispatch overhead.
+    """Pure-NumPy version of :func:`_init_trig` without JAX dispatch overhead.
 
     Returns four arrays:
       cosm[i, m] = cos(m * theta[i])

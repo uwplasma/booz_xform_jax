@@ -12,7 +12,9 @@ The repository includes several ready-to-run examples.
 
   Run it with::
 
-    python examples/example_li383_basic.py --no-show
+    python examples/example_li383_basic.py
+
+Set ``SHOW = False`` in the script to skip displaying plots.
 
 ``examples/example_li383_jax_api_fast.py``
   Demonstrates the lower-level JAX API with precomputed constants and explicit
