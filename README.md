@@ -23,6 +23,8 @@ Use a STELLOPT control file with `booz_xform_jax`, `xbooz_xform_jax` or `xbooz_x
 booz_xform_jax in_booz.mycase F
 ```
 
+`F` suppresses routine CLI output. As in STELLOPT, an input without `jlist` still prints a notice that all non-axis surfaces will be transformed.
+
 ```python
 from booz_xform_jax import Booz_xform
 
@@ -33,18 +35,20 @@ bx.run()
 bx.write_boozmn("boozmn_mycase.nc")
 ```
 
+The Python workflow runs quietly by default. Use `Booz_xform(verbose=1)` for I/O details, the selected surface indices, and per-surface accuracy diagnostics.
+
 Use `bx.run_jax()` or the [functional API](docs/api.rst) for compiled transforms and `jax.grad`, `jax.jvp` and `jax.vmap`. [Examples](docs/examples.rst) cover geometry, resolution scans and optimization.
 
 ## Capabilities
 
 | Feature | BOOZ_XFORM (Fortran) | booz_xform_jax |
 |---|:---:|:---:|
-| CPU | ✅ | ✅ |
-| GPU | ❌ | ✅ |
-| Automatic differentiation | ❌ | ✅ |
-| Stellarator symmetric geometry | ✅ | ✅ |
-| Nonstellarator symmetric geometry, including sine spectra | ✅ | ✅ |
-| Legacy control files and NetCDF `boozmn` output | ✅ | ✅ |
+| CPU | Yes | Yes |
+| GPU | No | Yes |
+| Automatic differentiation | No | Yes |
+| Stellarator symmetric geometry | Yes | Yes |
+| Nonstellarator symmetric geometry, including sine spectra | Yes | Yes |
+| Legacy control files and NetCDF `boozmn` output | Yes | Yes |
 
 ## Accuracy and speed
 

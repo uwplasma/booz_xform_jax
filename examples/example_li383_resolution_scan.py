@@ -48,9 +48,9 @@ if not WOUT.is_file():
 if len(MBOZ_LIST) != len(NBOZ_LIST):
     raise ValueError("MBOZ_LIST and NBOZ_LIST must have the same length.")
 
-print(f"[example_li383_resolution_scan] Using wout file: {WOUT}", flush=True)
-print(f"[example_li383_resolution_scan] MBOZ_LIST = {MBOZ_LIST}", flush=True)
-print(f"[example_li383_resolution_scan] NBOZ_LIST = {NBOZ_LIST}", flush=True)
+print(f"[example_li383_resolution_scan] Using wout file: {WOUT}")
+print(f"[example_li383_resolution_scan] MBOZ_LIST = {MBOZ_LIST}")
+print(f"[example_li383_resolution_scan] NBOZ_LIST = {NBOZ_LIST}")
 
 # We will reuse the *same* VMEC data for each resolution, so we read
 # the wout file just once and reconfigure (mboz, nboz) in-place.
@@ -64,7 +64,7 @@ fig, axes = plt.subplots(
 axes = axes[0]
 
 for i, (mboz, nboz) in enumerate(zip(MBOZ_LIST, NBOZ_LIST, strict=False)):
-    print(f"Running the NumPy transform on CPU with mboz={mboz}, nboz={nboz}", flush=True)
+    print(f"Running the NumPy transform on CPU with mboz={mboz}, nboz={nboz}")
     bx.mboz = mboz
     bx.nboz = nboz
     bx.mnboz = None  # force recomputation of mode lists/grids
@@ -72,9 +72,8 @@ for i, (mboz, nboz) in enumerate(zip(MBOZ_LIST, NBOZ_LIST, strict=False)):
     bx.xn_b = None
     bx._prepared = False
 
-    bx.verbose = 0
     bx.run()
-    print(f"Transform complete for mboz={mboz}, nboz={nboz}", flush=True)
+    print(f"Transform complete for mboz={mboz}, nboz={nboz}")
 
     ax = axes[i]
     plots.symplot(

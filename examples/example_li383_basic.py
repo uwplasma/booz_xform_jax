@@ -46,7 +46,7 @@ MODEPLOT_FILE = None
 if not WOUT.is_file():
     raise FileNotFoundError(f"Could not find wout file: {WOUT}")
 
-print(f"[example_li383_basic] Using wout file: {WOUT}", flush=True)
+print(f"[example_li383_basic] Using wout file: {WOUT}")
 
 # ------------------------------------------------------------------
 # 1) Read VMEC data and initialise the Booz_xform instance
@@ -70,23 +70,23 @@ bx.register_surfaces(S)
 # ------------------------------------------------------------------
 # 3) Run the Boozer transform
 # ------------------------------------------------------------------
-bx.verbose = 1
-print("Running the NumPy Boozer transform on CPU", flush=True)
+bx.verbose = 1  # Show the per-surface accuracy report.
+print("Running the NumPy Boozer transform on CPU")
 bx.run()
 
-print("[example_li383_basic] Transform complete.", flush=True)
-print(f"  nfp     = {bx.nfp}", flush=True)
-print(f"  ns_in   = {bx.ns_in}", flush=True)
-print(f"  ns_b    = {bx.ns_b}", flush=True)
-print(f"  mnboz   = {bx.mnboz}", flush=True)
-print(f"  s_b[0]  = {float(bx.s_b[0]):.4f}", flush=True)
-print(f"  Boozer I= {float(bx.Boozer_I[0]):.6e}", flush=True)
-print(f"  Boozer G= {float(bx.Boozer_G[0]):.6e}", flush=True)
+print("[example_li383_basic] Transform complete.")
+print(f"  nfp     = {bx.nfp}")
+print(f"  ns_in   = {bx.ns_in}")
+print(f"  ns_b    = {bx.ns_b}")
+print(f"  mnboz   = {bx.mnboz}")
+print(f"  s_b[0]  = {float(bx.s_b[0]):.4f}")
+print(f"  Boozer I= {float(bx.Boozer_I[0]):.6e}")
+print(f"  Boozer G= {float(bx.Boozer_G[0]):.6e}")
 
 # ------------------------------------------------------------------
 # 4) Make a |B|(theta_B, phi_B) surfplot for this surface
 # ------------------------------------------------------------------
-print("[example_li383_basic] Generating surfplot...", flush=True)
+print("[example_li383_basic] Generating surfplot...")
 plots.surfplot(
     bx,
     js=0,
@@ -101,7 +101,7 @@ plots.surfplot(
 # ------------------------------------------------------------------
 # 5) Make a modeplot of the largest harmonics at all transformed radii
 # ------------------------------------------------------------------
-print("[example_li383_basic] Generating modeplot...", flush=True)
+print("[example_li383_basic] Generating modeplot...")
 plots.modeplot(
     bx,
     nmodes=10,
@@ -113,4 +113,4 @@ plots.modeplot(
     savefig=MODEPLOT_FILE,
 )
 
-print("[example_li383_basic] Done.", flush=True)
+print("[example_li383_basic] Done.")

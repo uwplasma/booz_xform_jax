@@ -48,23 +48,21 @@ SHOW = True
 if not WOUT.is_file():
     raise FileNotFoundError(f"Could not find wout file: {WOUT}")
 
-print(f"[example_li383_wireframe] Using wout file: {WOUT}", flush=True)
+print(f"[example_li383_wireframe] Using wout file: {WOUT}")
 
 # Compute Boozer harmonics on the requested surface.
 bx = Booz_xform()
 bx.read_wout(str(WOUT), flux=False)
 bx.register_surfaces(S)
-bx.verbose = 0
-print("Running the NumPy Boozer transform on CPU", flush=True)
+print("Running the NumPy Boozer transform on CPU")
 bx.run()
-print("Transform complete", flush=True)
+print("Transform complete")
 
 # The registered surface will be the last one in s_b / compute_surfs,
 # so js = ns_b - 1 selects it.
 js = bx.ns_b - 1
 print(
     f"[example_li383_wireframe] Plotting surface js={js} with s={float(bx.s_b[js]):.4f}",
-    flush=True,
 )
 
 fig = plt.figure()

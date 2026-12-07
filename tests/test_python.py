@@ -2,14 +2,13 @@
 
 """Basic API tests for the JAX implementation of Booz_xform.
 
-This test file mirrors ``tests/test_python.py`` from the original
-``booz_xform`` repository.  It verifies that simple attribute
-assignments on the Booz_xform object behave as expected.  The test
-does not perform any numerical transformation.
+These tests cover attribute assignment and the object-oriented
+transform workflow.
 """
 
 import os
 import numpy as np
+import pytest
 import unittest
 
 from booz_xform_jax import Booz_xform
@@ -45,3 +44,28 @@ def test_host_transform_uses_numpy(monkeypatch):
     b.run()
     assert isinstance(b._theta_grid, np.ndarray)
     assert np.isfinite(b.bmnc_b).all()
+
+
+@pytest.mark.parametrize(
+    "settings", [{}, {"verbose": 1}, {"verbose": 2}], ids=["default", "verbose-1", "verbose-2"]
+)
+def test_python_workflow_diagnostics(settings, capsys, tmp_path):
+    b = Booz_xform(mboz=6, nboz=0, **settings)
+    b.read_wout(os.path.join(TEST_DIR, "wout_circular_tokamak.nc"))
+    b.register_surfaces(2)
+    b.run()
+    output = str(tmp_path / "boozmn_circular_tokamak.nc")
+    b.write_boozmn(output)
+    b.read_boozmn(output)
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    if not settings:
+        assert captured.out == ""
+    else:
+        assert "Reading wout file:" in captured.out
+        assert "Registered surfaces: [2]" in captured.out
+        assert "|B|vmec    |B|booz    Error" in captured.out
+        assert "Writing boozmn file:" in captured.out
+        assert "Reading boozmn file:" in captured.out
+        assert ("Solving surface js_b=0, js=2" in captured.out) == (settings["verbose"] == 2)

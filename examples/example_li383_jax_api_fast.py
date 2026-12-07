@@ -45,7 +45,7 @@ bsubvmnc = jnp.asarray(bx.bsubvmnc).T
 iota = jnp.asarray(bx.iota)
 
 booz_fn = jax.jit(booz_xform_jax_impl, static_argnames=("constants",))
-print(f"Compiling and running the Boozer transform on {jax.default_backend()}", flush=True)
+print(f"Compiling and running the Boozer transform on {jax.default_backend()}")
 out = booz_fn(
     rmnc=rmnc,
     zmns=zmns,
@@ -64,6 +64,6 @@ out = booz_fn(
 )
 
 out["bmnc_b"].block_until_ready()
-print("Transform complete", flush=True)
-print("Computed bmnc_b shape:", out["bmnc_b"].shape, flush=True)
-print("First surface |B| coefficients (first 5):", out["bmnc_b"][0, :5], flush=True)
+print("Transform complete")
+print("Computed bmnc_b shape:", out["bmnc_b"].shape)
+print("First surface |B| coefficients (first 5):", out["bmnc_b"][0, :5])
