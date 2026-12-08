@@ -76,7 +76,7 @@ jobs:
           echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
           echo "UV_PROJECT_ENVIRONMENT=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
       - name: Install package and test dependencies
-        run: uv venv "$VIRTUAL_ENV" && uv pip install '.[test]' pytest-xdist
+        run: uv venv "$VIRTUAL_ENV" && uv pip install '.[test]'
 
       - name: Run test suite
         run: uv run pytest -q -n 3
