@@ -2,6 +2,16 @@
 
 Releases before 0.4.0 are described in their GitHub release notes.
 
+## 0.7.0 - 2026-12-08
+
+Behaviour changes:
+
+- `Booz_xform` defaults to `verbose=0`: reading files, registering surfaces and running the transform print nothing. Pass `verbose=1` or `verbose=2` for progress output. The command line is unchanged.
+
+Other changes:
+
+- The README opens with a figure and uses lighter comparison charts; the Python examples are shorter and quiet by default.
+
 ## 0.6.0 - 2026-12-06
 
 Behaviour changes:
