@@ -61,9 +61,13 @@ def test_matches_reference_li383():
 
 def test_matches_cpu_device():
     """Default-device result agrees with the same transform pinned to the CPU."""
+    try:
+        cpu = jax.devices("cpu")[0]
+    except RuntimeError:
+        pytest.skip("CPU backend not loaded; set JAX_PLATFORMS=cuda,cpu")
     _, kw = _inputs("wout_li383_1.4m.nc")
     out = booz_xform_jax(**kw)
-    with jax.default_device(jax.devices("cpu")[0]):
+    with jax.default_device(cpu):
         ref = booz_xform_jax(**kw)
     for name in ("bmnc_b", "rmnc_b", "zmns_b", "gmnc_b"):
         np.testing.assert_allclose(
