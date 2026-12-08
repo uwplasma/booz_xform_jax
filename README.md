@@ -86,7 +86,7 @@ Matched CLI transforms agree with STELLOPT BOOZ_XFORM to double precision, inclu
 
 ![Runtime of BOOZ_XFORM and booz_xform_jax on four equilibria](docs/comparison_runtime.webp)
 
-| Equilibrium | Surfaces | Relative L2 error in cosine and sine spectra | Fortran | JAX |
+| Equilibrium | Surfaces | Relative L2 error in cosine and sine spectra | Fortran, Apple M2, 2026-10-01 | JAX, Apple M2, 2026-10-01 |
 |---|---:|---:|---:|---:|
 | Circular tokamak | 3 | 4.8e-15 | 0.10 s | 0.82 s |
 | Up/down asymmetric tokamak | 3 | 1.0e-14 | 0.10 s | 0.82 s |

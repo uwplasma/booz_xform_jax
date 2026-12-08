@@ -530,18 +530,19 @@ def _default_cases() -> list[Case]:
     ]
 
 
-def _markdown_table(rows: list[dict[str, object]]) -> str:
-    """Render the rows as the README publishes them."""
-    mib = 1024.0 * 1024.0
+def _markdown_table(rows: list[dict[str, object]], *, machine: str) -> str:
+    """Render the rows as the README publishes them, with the machine and date."""
+    import datetime
+
+    stamp = f"{machine}, {datetime.date.today().isoformat()}"
     lines = [
-        "| Equilibrium | Surfaces | Relative L2 error in cosine and sine spectra | Fortran | JAX | Memory, Fortran | Memory, JAX |",
-        "|---|---:|---:|---:|---:|---:|---:|",
+        f"| Equilibrium | Surfaces | Relative L2 error in cosine and sine spectra | Fortran, {stamp} | JAX, {stamp} |",
+        "|---|---:|---:|---:|---:|",
     ]
     for row in rows:
         lines.append(
             f"| {_DISPLAY.get(str(row['case_id']), row['case_id'])} | {len(_default_surface_jlist(int(row['ns'])))} "
-            f"| {float(row['bmn_rel_l2']):.1e} | {float(row['reference_wall_s']):.2f} s | {float(row['jax_wall_s']):.2f} s "
-            f"| {float(row['reference_peak_rss_bytes']) / mib:.0f} MiB | {float(row['jax_peak_rss_bytes']) / mib:.0f} MiB |"
+            f"| {float(row['bmn_rel_l2']):.1e} | {float(row['reference_wall_s']):.2f} s | {float(row['jax_wall_s']):.2f} s |"
         )
     return "\n".join(lines)
 
@@ -658,7 +659,7 @@ def main() -> None:
 
     print()
     print(f"{platform}, Python startup and import {overhead.wall_s:.2f} s")
-    print(_markdown_table(rows))
+    print(_markdown_table(rows, machine=platform))
     print()
     for figure in figures:
         print(f"Wrote {figure}")
