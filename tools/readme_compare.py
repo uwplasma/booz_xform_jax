@@ -1,4 +1,11 @@
-"""Compare matched CLI spectra, runtime and memory with BOOZ_XFORM."""
+"""Draw every README figure from matched runs of BOOZ_XFORM and booz_xform_jax.
+
+Runs the reference ``xbooz_xform`` and the ``booz_xform_jax`` CLI on the four
+equilibria in ``tests/test_files``, checks that both computed the same surfaces
+and modes, and writes the runtime and memory charts to ``docs`` and the top
+figure to ``README_assets``. It prints the README
+table. A full run with three repeats takes about a minute.
+"""
 
 from __future__ import annotations
 
@@ -35,14 +42,33 @@ def _default_reference_bin() -> Path | None:
 
 
 
-_C_REF = "#1f77b4"
-_C_JAX = "#ff7f0e"
+_C_REF = "#3b6ea8"
+_C_JAX = "#e07b39"
+_REF_LABEL = "BOOZ_XFORM (Fortran)"
+_JAX_LABEL = "booz_xform_jax"
 _DISPLAY = {
-    "circular_tokamak": "circular tokamak",
-    "LandremanSenguptaPlunk_section5p3": "LandremanSenguptaPlunk s5.3",
-    "up_down_asymmetric_tokamak": "up/down asymmetric tokamak",
-    "li383_1.4m": "li383 1.4m",
+    "circular_tokamak": "Circular tokamak",
+    "up_down_asymmetric_tokamak": "Up/down asymmetric tokamak",
+    "li383_1.4m": "li383",
+    "LandremanSenguptaPlunk_section5p3": "Landreman\u2013Sengupta\u2013Plunk",
 }
+_HERO_CASE = "LandremanSenguptaPlunk_section5p3"
+
+plt.rcParams.update({
+    "font.size": 10,
+    "axes.titlesize": 11,
+    "axes.labelsize": 10,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "legend.frameon": False,
+    "figure.dpi": 130,
+    "savefig.dpi": 130,
+})
+
+
+def _save(fig, outpath: Path) -> None:
+    fig.savefig(outpath, pil_kwargs={"quality": 88, "method": 6})
+    plt.close(fig)
 
 
 @dataclass(frozen=True)
@@ -395,99 +421,127 @@ def _paired_bars(
     ref_key: str,
     jax_key: str,
     scale: float,
+    unit: str,
     xlabel: str,
     title: str,
-    subtitle: str,
     outpath: Path,
 ) -> None:
-    ordered = sorted(
-        rows, key=lambda row: float(row[jax_key]) / max(float(row[ref_key]), 1e-12)
-    )
-    labels = [_DISPLAY.get(str(row["case_id"]), str(row["case_id"])) for row in ordered]
-    ref = np.asarray([float(row[ref_key]) / scale for row in ordered], dtype=float)
-    jax = np.asarray([float(row[jax_key]) / scale for row in ordered], dtype=float)
+    from matplotlib.ticker import FuncFormatter, LogLocator
+
+    labels = [_DISPLAY.get(str(row["case_id"]), str(row["case_id"])) for row in rows]
+    ref = np.asarray([float(row[ref_key]) / scale for row in rows])
+    jax = np.asarray([float(row[jax_key]) / scale for row in rows])
     y = np.arange(len(labels), dtype=float)
-    height = 0.34
-    fig, ax = plt.subplots(figsize=(11.5, max(4.6, 0.62 * len(labels) + 2.2)))
-    ax.barh(y - height / 2.0, ref, height=height, color=_C_REF, label="xbooz_xform")
-    ax.barh(y + height / 2.0, jax, height=height, color=_C_JAX, label="booz_xform_jax")
-    for value, position in zip(np.concatenate([ref, jax]),
-                              np.concatenate([y - height / 2.0, y + height / 2.0]),
-                              strict=False):
-        ax.annotate(f"{value:.3g}", (value, position), xytext=(5, 0),
-                    textcoords="offset points", va="center", fontsize=8.5)
-    ax.set_yticks(y)
-    ax.set_yticklabels(labels)
+    h = 0.38
+    fig, ax = plt.subplots(figsize=(9.0, 3.6), constrained_layout=True)
+    ax.barh(y - h / 2, ref, height=h, color=_C_REF, label=_REF_LABEL)
+    ax.barh(y + h / 2, jax, height=h, color=_C_JAX, label=_JAX_LABEL)
+    for values, offset in ((ref, -h / 2), (jax, h / 2)):
+        for value, pos in zip(values, y + offset, strict=True):
+            ax.annotate(f"{value:.3g} {unit}", (value, pos), xytext=(4, 0),
+                        textcoords="offset points", va="center", fontsize=8.5)
+    ax.set_yticks(y, labels)
     ax.invert_yaxis()
     ax.set_xscale("log")
-    # Headroom so the value labels do not run off the right edge.
-    ax.set_xlim(right=float(max(ref.max(), jax.max())) * 3.0)
+    lo = float(min(ref.min(), jax.min()))
+    hi = float(max(ref.max(), jax.max()))
+    ax.set_xlim(10 ** np.floor(np.log10(lo)), hi * 4.0)
+    ax.xaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+    ax.xaxis.set_minor_locator(LogLocator(base=10, subs=np.arange(1, 10)))
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
     ax.set_xlabel(xlabel)
-    ax.set_title(title, pad=26, fontsize=13)
-    ax.text(0.5, 1.012, subtitle, transform=ax.transAxes, ha="center", va="bottom",
-            fontsize=8.5, color="0.35")
-    ax.grid(axis="x", alpha=0.2, which="both")
-    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=2)
-    fig.tight_layout()
-    fig.savefig(outpath, dpi=220, bbox_inches="tight")
-    plt.close(fig)
+    ax.set_title(title, loc="left")
+    ax.grid(axis="x", which="major", alpha=0.25)
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    fig.legend(loc="outside lower center", ncol=2)
+    _save(fig, outpath)
 
 
 def _plot_runtimes(rows: list[dict[str, object]], *, outpath: Path, subtitle: str) -> None:
-    _paired_bars(
-        rows,
-        ref_key="reference_wall_s",
-        jax_key="jax_wall_s",
-        scale=1.0,
-        xlabel="total wall-clock time (seconds, log scale; lower is better)",
-        title="Boozer transform: end-to-end runtime",
-        subtitle=subtitle,
-        outpath=outpath,
-    )
+    _paired_bars(rows, ref_key="reference_wall_s", jax_key="jax_wall_s", scale=1.0, unit="s",
+                 xlabel=f"wall-clock time per run [s], log scale ({subtitle})",
+                 title="Runtime, including process startup and file I/O", outpath=outpath)
 
 
 def _plot_memory(rows: list[dict[str, object]], *, outpath: Path, subtitle: str) -> None:
-    _paired_bars(
-        rows,
-        ref_key="reference_peak_rss_bytes",
-        jax_key="jax_peak_rss_bytes",
-        scale=1024.0 * 1024.0,
-        xlabel="peak resident set size (MiB, log scale; lower is better)",
-        title="Boozer transform: peak process memory",
-        subtitle=subtitle,
-        outpath=outpath,
-    )
+    _paired_bars(rows, ref_key="reference_peak_rss_bytes", jax_key="jax_peak_rss_bytes",
+                 scale=1024.0 * 1024.0, unit="MiB",
+                 xlabel=f"peak resident memory [MiB], log scale ({subtitle})",
+                 title="Peak process memory", outpath=outpath)
+
+
+def _plot_hero(wout: Path, outpath: Path) -> None:
+    """Outer surface coloured by |B| in 3D and in Boozer angles."""
+    sys.path.insert(0, str(ROOT / "src"))
+    from booz_xform_jax import Booz_xform
+
+    bx = Booz_xform()
+    bx.read_wout(str(wout))
+    bx.mboz, bx.nboz = 24, 24
+    bx.register_surfaces([bx.ns_in - 1])
+    bx.run()
+    theta = np.linspace(0, 2 * np.pi, 120)
+    phi = np.linspace(0, 2 * np.pi, 360)
+    ph, th = np.meshgrid(phi, theta)
+    R, Z, B = (np.zeros_like(th) for _ in range(3))
+    xm, xn = np.asarray(bx.xm_b), np.asarray(bx.xn_b)
+    rmnc, zmns, bmnc = (np.asarray(a)[:, 0] for a in (bx.rmnc_b, bx.zmns_b, bx.bmnc_b))
+    for j in range(xm.size):
+        ang = xm[j] * th - xn[j] * ph
+        R += rmnc[j] * np.cos(ang)
+        Z += zmns[j] * np.sin(ang)
+        B += bmnc[j] * np.cos(ang)
+    X, Y = R * np.cos(ph), R * np.sin(ph)
+    iota = float(np.asarray(bx.iota)[-1])
+    norm = plt.Normalize(B.min(), B.max())
+    fig = plt.figure(figsize=(10.0, 3.7))
+    ax = fig.add_axes([-0.1, -0.3, 0.72, 1.6], projection="3d")
+    ax.plot_surface(X, Y, Z, facecolors=plt.cm.viridis(norm(B)), rstride=1, cstride=1,
+                    linewidth=0, antialiased=False, shade=False)
+    ax.set_box_aspect((np.ptp(X), np.ptp(Y), np.ptp(Z)))
+    ax.view_init(elev=35, azim=-60)
+    ax.set_axis_off()
+    ax2 = fig.add_axes([0.57, 0.17, 0.3, 0.72])
+    nper = 2 * np.pi / bx.nfp
+    sel = phi <= nper + 1e-12
+    ax2.contourf(ph[:, sel], th[:, sel], B[:, sel], levels=24, cmap="viridis", norm=norm)
+    # In Boozer angles field lines are straight: theta_B = theta_0 + iota phi_B.
+    for t0 in np.linspace(0, 2 * np.pi, 9):
+        t = t0 + iota * phi[sel]
+        t = np.where(np.diff(np.mod(t, 2 * np.pi), prepend=0) < -1, np.nan, np.mod(t, 2 * np.pi))
+        ax2.plot(phi[sel], t, color="white", lw=1.0)
+    ax2.set_xlim(0, nper)
+    ax2.set_ylim(0, 2 * np.pi)
+    ax2.set_xlabel(r"Boozer toroidal angle $\varphi_B$")
+    ax2.set_ylabel(r"Boozer poloidal angle $\theta_B$")
+    ax2.set_title("|B| and field lines in Boozer angles", fontsize=10)
+    cax = fig.add_axes([0.89, 0.17, 0.012, 0.72])
+    fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap="viridis"), cax=cax, label="|B| [T]")
+    _save(fig, outpath)
 
 
 def _default_cases() -> list[Case]:
     return [
         Case("circular_tokamak", ROOT / "tests" / "test_files" / "wout_circular_tokamak.nc", mboz=24, nboz=24),
-        Case("LandremanSenguptaPlunk_section5p3", ROOT / "tests" / "test_files" / "wout_LandremanSenguptaPlunk_section5p3.nc", mboz=24, nboz=24),
         Case("up_down_asymmetric_tokamak", ROOT / "tests" / "test_files" / "wout_up_down_asymmetric_tokamak.nc", mboz=24, nboz=24),
         Case("li383_1.4m", ROOT / "tests" / "test_files" / "wout_li383_1.4m.nc", mboz=24, nboz=24),
+        Case("LandremanSenguptaPlunk_section5p3", ROOT / "tests" / "test_files" / "wout_LandremanSenguptaPlunk_section5p3.nc", mboz=24, nboz=24),
     ]
 
 
 def _markdown_table(rows: list[dict[str, object]]) -> str:
-    """Render the rows exactly as the README publishes them."""
-    lines = [
-        "| Case | ns | xbooz_xform | booz_xform_jax | Ratio | Peak RSS ref | Peak RSS jax |",
-        "|---|---|---|---|---|---|---|",
-    ]
+    """Render the rows as the README publishes them."""
     mib = 1024.0 * 1024.0
+    lines = [
+        "| Equilibrium | Surfaces | Relative L2 error in cosine and sine spectra | Fortran | JAX | Memory, Fortran | Memory, JAX |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
     for row in rows:
-        ref = float(row["reference_wall_s"])
-        jax = float(row["jax_wall_s"])
         lines.append(
-            "| {case} | {ns} | {ref:.2f} s | {jax:.2f} s | {speedup:.2f}x | {rss_ref:.0f} MiB | {rss_jax:.0f} MiB |".format(
-                case=_DISPLAY.get(str(row["case_id"]), str(row["case_id"])),
-                ns=int(row["ns"]),
-                ref=ref,
-                jax=jax,
-                speedup=ref / max(jax, 1e-12),
-                rss_ref=float(row["reference_peak_rss_bytes"]) / mib,
-                rss_jax=float(row["jax_peak_rss_bytes"]) / mib,
-            )
+            f"| {_DISPLAY.get(str(row['case_id']), row['case_id'])} | {len(_default_surface_jlist(int(row['ns'])))} "
+            f"| {float(row['bmn_rel_l2']):.1e} | {float(row['reference_wall_s']):.2f} s | {float(row['jax_wall_s']):.2f} s "
+            f"| {float(row['reference_peak_rss_bytes']) / mib:.0f} MiB | {float(row['jax_peak_rss_bytes']) / mib:.0f} MiB |"
         )
     return "\n".join(lines)
 
@@ -526,7 +580,7 @@ def main() -> None:
         "--asset-dir",
         type=Path,
         default=ROOT / "README_assets",
-        help="Where the metrics JSON and the optional profile figures are written.",
+        help="Where the top figure is written.",
     )
     args = p.parse_args()
 
@@ -593,46 +647,32 @@ def main() -> None:
             f"bmnc relative L2 {metrics['bmnc_rel_l2']:.2e}"
         )
 
-    platform = f"{os.uname().sysname} {os.uname().machine}"
-    _plot_runtimes(
-        rows,
-        outpath=outdir / "comparison_runtime.png",
-        subtitle=(
-            f"{platform} CPU, float64; fastest of {args.repeats} fresh processes"
-        ),
-    )
-    _plot_memory(
-        rows,
-        outpath=outdir / "comparison_memory.png",
-        subtitle=(
-            f"{platform} CPU; peak memory of each complete process"
-        ),
-    )
+    platform = _cpu_name()
+    subtitle = f"{platform}, best of {args.repeats}"
+    figures = [outdir / "comparison_runtime.webp", outdir / "comparison_memory.webp"]
+    _plot_runtimes(rows, outpath=figures[0], subtitle=subtitle)
+    _plot_memory(rows, outpath=figures[1], subtitle=platform)
+    cases = {case.case_id: case for case in _default_cases()}
+    figures.append(asset_dir / "readme_hero.webp")
+    _plot_hero(cases[_HERO_CASE].wout_path, figures[-1])
 
-    payload = {
-        "platform": f"{os.uname().sysname} {os.uname().release} {os.uname().machine}",
-        "repeats": int(args.repeats),
-        # Name only: an absolute path would leak the layout of whichever
-        # machine happened to produce the published numbers.
-        "reference_bin": ref_bin.name,
-        "jax_import_overhead_s": overhead.wall_s,
-        "note": (
-            "Wall-clock times are whole-process measurements of each command-line "
-            "program, best of the recorded repeats. booz_xform_jax pays the import "
-            "overhead above on every invocation; it is not subtracted."
-        ),
-        "cases": rows,
-    }
-    (asset_dir / "readme_compare_metrics.json").write_text(
-        json.dumps(payload, indent=2) + "\n", encoding="utf-8"
-    )
     print()
+    print(f"{platform}, Python startup and import {overhead.wall_s:.2f} s")
     print(_markdown_table(rows))
     print()
-    print(f"Wrote {outdir / 'comparison_runtime.png'}")
-    print(f"Wrote {outdir / 'comparison_memory.png'}")
-    print(f"Wrote {asset_dir / 'readme_compare_metrics.json'}")
+    for figure in figures:
+        print(f"Wrote {figure}")
 
+
+def _cpu_name() -> str:
+    """CPU model for the figure labels, without hostnames or paths."""
+    if sys.platform == "darwin":
+        try:
+            return subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True,
+                                  text=True, check=True).stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            pass
+    return f"{os.uname().sysname} {os.uname().machine}"
 
 if __name__ == "__main__":
     main()

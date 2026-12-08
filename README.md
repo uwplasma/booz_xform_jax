@@ -7,7 +7,9 @@
 
 Boozer coordinate transforms for VMEC and VMEX equilibria, with differentiable JAX kernels and legacy BOOZ_XFORM input and output files.
 
-![Outer flux surface of the Landreman-Paul QA stellarator coloured by |B|, and the same |B| in Boozer angles with straight field lines](README_assets/readme_hero.webp)
+![Outer flux surface of the Landreman–Sengupta–Plunk stellarator coloured by |B|, and the same |B| in Boozer angles with straight field lines](README_assets/readme_hero.webp)
+
+*Left: the outer flux surface of the bundled Landreman–Sengupta–Plunk equilibrium, coloured by |B|. Right: the same |B| over one field period in Boozer angles, where field lines (white) are straight.*
 
 In Boozer coordinates, magnetic field lines are straight and |B| is a short Fourier series in the poloidal and toroidal angles. Stellarator optimization uses these spectra to measure quasisymmetry, omnigeneity and transport. `booz_xform_jax` reads an equilibrium, computes the Boozer angles on each surface, and returns the Boozer spectra of |B|, R, Z, the angle shift and the Jacobian. It follows the algorithm of the STELLOPT Fortran [BOOZ_XFORM](https://github.com/PrincetonUniversity/STELLOPT/tree/develop/BOOZ_XFORM) and the [Hidden Symmetries C++ version](https://github.com/hiddenSymmetries/booz_xform), written in JAX so the transform runs on CPU and GPU and can be differentiated.
 
@@ -82,7 +84,7 @@ The mode tables and trigonometric grids are built once and reused across surface
 
 Matched CLI transforms agree with STELLOPT BOOZ_XFORM to double precision, including nonzero sine coefficients. Times below include process startup and file I/O: Apple M2 CPU, float64, fastest of three fresh processes, compilation cache disabled.
 
-![Boozer transform runtime](docs/comparison_runtime.png)
+![Runtime of BOOZ_XFORM and booz_xform_jax on four equilibria](docs/comparison_runtime.webp)
 
 | Equilibrium | Surfaces | Relative L2 error in cosine and sine spectra | Fortran | JAX |
 |---|---:|---:|---:|---:|
@@ -91,7 +93,7 @@ Matched CLI transforms agree with STELLOPT BOOZ_XFORM to double precision, inclu
 | li383 | 4 | 4.9e-15 | 1.16 s | 0.91 s |
 | Landreman–Sengupta–Plunk | 4 | 5.7e-15 | 1.72 s | 0.95 s |
 
-Fortran is faster on the small tokamak cases; JAX is faster on these stellarator cases. JAX process startup takes 0.71 s; full-process peak memory is 224–514 MiB versus 12–71 MiB for Fortran. [Measurements](README_assets/readme_compare_metrics.json) include resolution and memory; [the memory plot](docs/comparison_memory.png) shows all four cases.
+Fortran is faster on the small tokamak cases; JAX is faster on these stellarator cases. JAX process startup takes 0.71 s; full-process peak memory is 224–514 MiB versus 12–71 MiB for Fortran. [The memory plot](docs/comparison_memory.webp) shows all four cases.
 
 Compiled Python transforms amortize their first-call cost:
 
@@ -102,20 +104,11 @@ Compiled Python transforms amortize their first-call cost:
 
 These synchronized kernel measurements use JAX 0.9.2 and exclude setup and file I/O. [CPU](profiles/matrix_separable_cpu.json) and [GPU](profiles/matrix_separable_gpu.json) records include derivative timings and source revisions.
 
-Reproduce the CLI comparison with a STELLOPT `xbooz_xform` executable on `PATH`:
+Rerun the comparison and redraw every README figure (about a minute) with a STELLOPT `xbooz_xform` executable on `PATH`:
 
 ```bash
 python tools/readme_compare.py --repeats 3
 ```
-
-The same agreement holds on a tokamak and a quasi-axisymmetric stellarator. The rotational transform, the mean field B00 and |B| on the outer surface overlap the Fortran result; the relative L2 error in the |B| spectrum is 4.8e-15 for the ITER model and 5.4e-15 for the Landreman-Paul QA case (`mboz = nboz = 16` Boozer modes). The curves lie on top of each other. B00 is shown on the transformed surfaces only, and the surface plots show the outermost of them over one field period.
-
-| ITER model | Landreman-Paul QA |
-|---|---|
-| ![ITER model rotational transform and B00 from BOOZ_XFORM and booz_xform_jax](README_assets/iter_profiles_compare.webp) | ![Landreman-Paul QA rotational transform and B00 from BOOZ_XFORM and booz_xform_jax](README_assets/qa_profiles_compare.webp) |
-| ![ITER model outer-surface |B| in Boozer angles and the difference](README_assets/iter_surface_compare.webp) | ![Landreman-Paul QA outer-surface |B| in Boozer angles and the difference](README_assets/qa_surface_compare.webp) |
-
-Redraw these figures and the top figure with `python tools/readme_showcase.py`, using the equilibria in `README_assets/data`.
 
 ## Examples
 
