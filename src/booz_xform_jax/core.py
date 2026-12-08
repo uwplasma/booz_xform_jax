@@ -170,9 +170,8 @@ class Booz_xform:
         If ``True``, additional “ns” arrays are populated and used.
 
     verbose : int or bool
-        Controls diagnostic printing during :meth:`run`. Historically
-        this was an integer (0, 1, 2, …). In this implementation any
-        truthy value enables basic per-surface diagnostics; setting
+        Defaults to 0 for quiet I/O, surface registration, and transforms.
+        Set to 1 to print I/O and per-surface diagnostics. Setting
         ``verbose > 1`` prints additional information.
 
     mpol, ntor : int
@@ -294,7 +293,7 @@ class Booz_xform:
     nfp: int = 1
     asym: bool = False
     # Verbosity as described in the docstring
-    verbose: int | bool = 1
+    verbose: int | bool = 0
     mpol: int = 0
     ntor: int = 0
     mnmax: int = 0

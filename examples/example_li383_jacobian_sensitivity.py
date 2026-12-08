@@ -80,29 +80,29 @@ def jacobian_energy(bmnc_in: jnp.ndarray) -> jnp.ndarray:
     gmnc_b = run_with_bmnc(bmnc_in)["gmnc_b"][0]
     return jnp.sum(gmnc_b[1:] ** 2)
 
-print(f"Compiling and evaluating the objective gradient on {jax.default_backend()}", flush=True)
+print(f"Compiling and evaluating the objective gradient on {jax.default_backend()}")
 value, grad_bmnc = jax.value_and_grad(jacobian_energy)(bmnc)
 grad_bmnc.block_until_ready()
-print("Finished the objective gradient", flush=True)
+print("Finished the objective gradient")
 
 def gmnc_flat(bmnc_in: jnp.ndarray) -> jnp.ndarray:
     return run_with_bmnc(bmnc_in)["gmnc_b"].ravel()
 
 tangent = jnp.zeros_like(bmnc).at[:, 1].set(PERTURBATION)
-print(f"Compiling and evaluating the Jacobian-vector product on {jax.default_backend()}", flush=True)
+print(f"Compiling and evaluating the Jacobian-vector product on {jax.default_backend()}")
 gmnc_value, gmnc_jvp = jax.jvp(gmnc_flat, (bmnc,), (tangent,))
 gmnc_jvp.block_until_ready()
-print("Finished the Jacobian-vector product", flush=True)
+print("Finished the Jacobian-vector product")
 
-print(f"Compiling and evaluating the vector-Jacobian product on {jax.default_backend()}", flush=True)
+print(f"Compiling and evaluating the vector-Jacobian product on {jax.default_backend()}")
 _, pullback = jax.vjp(gmnc_flat, bmnc)
 mode_seed = jnp.zeros_like(gmnc_value).at[1].set(1.0)
 (adjoint_bmnc,) = pullback(mode_seed)
 adjoint_bmnc.block_until_ready()
-print("Finished the vector-Jacobian product", flush=True)
+print("Finished the vector-Jacobian product")
 
-print("gmnc_b shape:", run_with_bmnc(bmnc)["gmnc_b"].shape, flush=True)
-print("Jacobian-harmonic energy:", float(value), flush=True)
-print("Gradient norm wrt VMEC bmnc:", float(jnp.linalg.norm(grad_bmnc)), flush=True)
-print("JVP norm for a small bmnc perturbation:", float(jnp.linalg.norm(gmnc_jvp)), flush=True)
-print("VJP norm for one selected gmnc_b harmonic:", float(jnp.linalg.norm(adjoint_bmnc)), flush=True)
+print("gmnc_b shape:", run_with_bmnc(bmnc)["gmnc_b"].shape)
+print("Jacobian-harmonic energy:", float(value))
+print("Gradient norm wrt VMEC bmnc:", float(jnp.linalg.norm(grad_bmnc)))
+print("JVP norm for a small bmnc perturbation:", float(jnp.linalg.norm(gmnc_jvp)))
+print("VJP norm for one selected gmnc_b harmonic:", float(jnp.linalg.norm(adjoint_bmnc)))

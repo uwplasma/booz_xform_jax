@@ -72,19 +72,19 @@ def value_fn(scale: jnp.ndarray) -> jnp.ndarray:
     return jnp.sum(bmnc_b[1:] ** 2)
 
 scale = jnp.array(1.0)
-print(f"Compiling and evaluating the objective on {jax.default_backend()}", flush=True)
+print(f"Compiling and evaluating the objective on {jax.default_backend()}")
 base_val = float(value_fn(scale))
 target = TARGET_FRACTION * base_val
-print("baseline value:", base_val, flush=True)
-print("target value:", target, flush=True)
+print("baseline value:", base_val)
+print("target value:", target)
 
 grad_fn = jax.grad(value_fn)
-print("Compiling the objective gradient on the first step", flush=True)
+print("Compiling the objective gradient on the first step")
 for step in range(STEPS):
     val = value_fn(scale)
     grad = grad_fn(scale)
     # Newton-like update toward target.
     scale = scale - (val - target) / (grad + 1.0e-12)
-    print(f"step={step} scale={float(scale):.6f} value={float(val):.6e}", flush=True)
+    print(f"step={step} scale={float(scale):.6f} value={float(val):.6e}")
 
-print("final scale:", float(scale), flush=True)
+print("final scale:", float(scale))

@@ -40,7 +40,9 @@ Equivalent installed entry points are:
 - ``xbooz_xform_jax``
 - ``python -m booz_xform_jax``
 
-The optional ``F`` flag suppresses screen output, matching the legacy driver.
+The optional ``F`` flag suppresses routine output. Like the legacy driver,
+the CLI still prints a notice when the input omits ``jlist`` and it
+transforms all non-axis surfaces.
 The output is written as ``boozmn_mycase.nc`` in the current working directory.
 
 If you are working from a source checkout, a bundled regression case can be run
@@ -67,6 +69,10 @@ The high-level API mirrors the original BOOZ_XFORM class model:
    bx.register_surfaces([0.25, 0.5, 0.75])
    bx.run()
    bx.write_boozmn("boozmn_li383_1.4m.nc")
+
+The Python workflow runs quietly by default. Use ``Booz_xform(verbose=1)``
+to show I/O details, selected surface indices, and per-surface accuracy
+diagnostics.
 
 Key points:
 

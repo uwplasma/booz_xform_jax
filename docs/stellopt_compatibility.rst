@@ -74,7 +74,8 @@ or equivalently::
   xbooz_xform in_booz.test F
 
 When the input file omits the surface list, the historical behavior is to
-transform all non-axis surfaces. ``booz_xform_jax`` preserves that default.
+transform all non-axis surfaces. Both CLIs print the missing-``jlist`` notice
+even with ``F``.
 
 .. warning::
 
