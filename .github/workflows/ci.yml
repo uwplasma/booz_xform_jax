@@ -7,9 +7,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
+# A new push to a pull request cancels the superseded run; a push to main is
+# never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   MPLBACKEND: Agg
@@ -18,14 +20,93 @@ permissions:
   contents: read
 
 jobs:
+  # A pull request that touches only documentation and metadata cannot change
+  # what the tests measure. Pushes to main always take the full suite.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "${EVENT_NAME}" != "pull_request" ]; then
+            echo "code=true" >> "${GITHUB_OUTPUT}"
+            echo "not a pull request: taking the full suite"
+            exit 0
+          fi
+          git fetch --quiet origin "${BASE_REF}"
+          changed=$(git diff --name-only "origin/${BASE_REF}...HEAD")
+          echo "changed files:"
+          echo "${changed}"
+          if [ -z "${changed}" ] || printf '%s\n' "${changed}" | grep -qvE '^(docs/|[^/]+\.(md|rst)$|(LICENSE|NOTICE|CITATION\.cff)$)'; then
+            echo "code=true" >> "${GITHUB_OUTPUT}"
+            echo "code paths touched: taking the full suite"
+          else
+            echo "code=false" >> "${GITHUB_OUTPUT}"
+            echo "documentation only: skipping the test jobs"
+          fi
+
+  # The tests that read the documentation still run on a documentation-only
+  # pull request, on a hosted runner.
+  docs-contracts:
+    needs: changes
+    if: needs.changes.outputs.code == 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      JAX_PLATFORM_NAME: cpu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+          enable-cache: false
+          activate-environment: true
+          venv-path: ${{ runner.temp }}/venv
+      - run: uv pip install '.[test]'
+      - run: pytest -q tests/test_hygiene.py
+
   smoke:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     name: Smoke (hosted)
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') || 'ubuntu-latest' }}
     timeout-minutes: 15
     env:
       JAX_PLATFORM_NAME: cpu
     steps:
+      - name: Cap threads per job
+        env:
+          CI_THREADS_OVERRIDE: ${{ vars.CI_THREADS }}
+        run: |
+          # One variable sets every thread count. Three self-hosted runners share a
+          # 10-core Mac, so a job gets 3 threads there; set the repository variable
+          # CI_THREADS to change it without editing the workflows.
+          if [ -n "$CI_THREADS_OVERRIDE" ]; then
+            n="$CI_THREADS_OVERRIDE"
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            n=3
+          else
+            n=$(getconf _NPROCESSORS_ONLN)
+          fi
+          {
+            echo "CI_THREADS=$n"
+            echo "OMP_NUM_THREADS=$n"
+            echo "OPENBLAS_NUM_THREADS=$n"
+            echo "MKL_NUM_THREADS=$n"
+            echo "VECLIB_MAXIMUM_THREADS=$n"
+            echo "XLA_FLAGS=${XLA_FLAGS:+$XLA_FLAGS }--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=$n"
+          } >> "$GITHUB_ENV"
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,7 +126,8 @@ jobs:
         run: pytest -q -m gpu
 
   test:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     name: Tests (Python ${{ matrix.python-version }})
     # Fork PRs run on hosted Ubuntu, never on the self-hosted runners. The
     # repository variable CI_RUNS_ON (JSON runner label or label list)
@@ -60,6 +142,30 @@ jobs:
         python-version: ["3.10", "3.11", "3.12"]
 
     steps:
+      - name: Cap threads per job
+        env:
+          CI_THREADS_OVERRIDE: ${{ vars.CI_THREADS }}
+        run: |
+          # One variable sets every thread count. Three self-hosted runners share a
+          # 10-core Mac, so a job gets 3 threads there; set the repository variable
+          # CI_THREADS to change it without editing the workflows. This job runs
+          # pytest-xdist with that many workers, so each process gets one thread
+          # and the job as a whole uses about CI_THREADS cores.
+          if [ -n "$CI_THREADS_OVERRIDE" ]; then
+            n="$CI_THREADS_OVERRIDE"
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            n=3
+          else
+            n=$(getconf _NPROCESSORS_ONLN)
+          fi
+          {
+            echo "CI_THREADS=$n"
+            echo "OMP_NUM_THREADS=1"
+            echo "OPENBLAS_NUM_THREADS=1"
+            echo "MKL_NUM_THREADS=1"
+            echo "VECLIB_MAXIMUM_THREADS=1"
+            echo "XLA_FLAGS=${XLA_FLAGS:+$XLA_FLAGS }--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1"
+          } >> "$GITHUB_ENV"
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,7 +185,7 @@ jobs:
         run: uv venv "$VIRTUAL_ENV" && uv pip install '.[test]' pytest-xdist
 
       - name: Run test suite
-        run: uv run pytest -q -n 3
+        run: uv run pytest -q -n "$CI_THREADS"
 
       - name: Smoke test installed CLI
         run: |
