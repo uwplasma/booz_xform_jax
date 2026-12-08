@@ -11,18 +11,17 @@ keeps the familiar ``xbooz_xform`` workflow for command-line use while also
 providing a differentiable Python and JAX API for optimization and analysis
 pipelines.
 
-The two codes agree to machine precision. On the small equilibria bundled with
-this repository ``booz_xform_jax`` is slower than the compiled reference and
-uses more memory; see the measured comparison in the README for the numbers and
-for what the JAX implementation buys instead. Both figures below are produced
+The two codes agree to machine precision. On the bundled tokamak equilibria
+the Fortran code is faster; on the stellarator cases ``booz_xform_jax`` is
+faster. ``booz_xform_jax`` uses more memory. Both figures below are produced
 by ``tools/readme_compare.py``.
 
-.. image:: comparison_runtime.png
-   :alt: End-to-end runtime of booz_xform_jax and xbooz_xform on the bundled cases
+.. image:: comparison_runtime.webp
+   :alt: End-to-end runtime of booz_xform_jax and BOOZ_XFORM on the bundled cases
    :width: 100%
 
-.. image:: comparison_memory.png
-   :alt: Peak process memory of booz_xform_jax and xbooz_xform on the bundled cases
+.. image:: comparison_memory.webp
+   :alt: Peak process memory of booz_xform_jax and BOOZ_XFORM on the bundled cases
    :width: 100%
 
 What This Package Covers
