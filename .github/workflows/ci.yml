@@ -105,7 +105,6 @@ jobs:
             echo "OPENBLAS_NUM_THREADS=$n"
             echo "MKL_NUM_THREADS=$n"
             echo "VECLIB_MAXIMUM_THREADS=$n"
-            echo "XLA_FLAGS=${XLA_FLAGS:+$XLA_FLAGS }--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=$n"
           } >> "$GITHUB_ENV"
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -164,7 +163,13 @@ jobs:
             echo "OPENBLAS_NUM_THREADS=1"
             echo "MKL_NUM_THREADS=1"
             echo "VECLIB_MAXIMUM_THREADS=1"
-            echo "XLA_FLAGS=${XLA_FLAGS:+$XLA_FLAGS }--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1"
+          flags="${XLA_FLAGS:+$XLA_FLAGS }--xla_cpu_multi_thread_eigen=false"
+          # XLA stops reading flags at a token without dashes, which would drop
+          # every flag a test appends later, such as the host device count.
+          for t in $flags; do
+            case "$t" in --*) ;; *) echo "::error::XLA_FLAGS token without --: $t"; exit 1 ;; esac
+          done
+            echo "XLA_FLAGS=$flags"
           } >> "$GITHUB_ENV"
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
