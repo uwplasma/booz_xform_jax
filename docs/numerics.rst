@@ -70,6 +70,14 @@ auxiliary ``w`` spectrum from covariant field components. This preserves the
 BOOZ_XFORM ``m=n=0`` convention while keeping gradients finite through
 ``bsubumnc`` and related spectra.
 
+The constants and grids from ``prepare_booz_xform_constants`` (mode lists,
+grid sizes) are static under ``jax.jit``: a new value recompiles. The VMEC
+spectra, the Boozer currents and iota are traced inputs and carry derivatives.
+Use ``jax.grad`` or ``jax.value_and_grad`` for a scalar objective. For a map
+from many inputs to many spectra, ``jax.jvp``, ``jax.vjp`` or
+``jax.linearize`` give the products without forming the dense Jacobian that
+``jax.jacfwd`` and ``jax.jacrev`` build.
+
 This split keeps the legacy interface readable while preserving a fully JAX
 native path for advanced workflows.
 
