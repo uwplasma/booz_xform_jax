@@ -522,6 +522,17 @@ def test_run_jax_symmetric_matches_reference_run_and_jit():
     )
 
 
+@pytest.mark.parametrize("method", ["run", "run_jax"])
+@pytest.mark.parametrize("wout_name", ["wout_li383_1.4m.nc", "wout_circular_tokamak.nc"])
+def test_default_resolution_is_that_of_the_cpp_code(method, wout_name):
+    """mboz = 6 mpol and nboz = max(2 ntor - 1, 0), as booz_xform's init_from_vmec."""
+    b = Booz_xform(verbose=0)
+    b.read_wout(os.path.join(TEST_DIR, wout_name))
+    b.compute_surfs = [0]
+    getattr(b, method)(**({"jit": False} if method == "run_jax" else {}))
+    assert (b.mboz, b.nboz) == (6 * b.mpol, max(2 * b.ntor - 1, 0))
+
+
 @pytest.mark.parametrize("wout_name", ["wout_li383_1.4m.nc", "wout_up_down_asymmetric_tokamak.nc"])
 def test_run_jax_jit_handles_a_changing_surface_count(wout_name):
     """Retrace the jitted transform for a second surface count on one object.
