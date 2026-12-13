@@ -117,3 +117,21 @@ def test_prose_is_clean():
 def test_prose_resumes_after_a_single_line_math_block():
     text = "Before math.\n$$x = 1$$\nAfter math."
     assert list(_prose_lines(text, rst=False)) == [(1, "Before math."), (3, "After math.")]
+
+
+# Titles from the publisher records of the DOIs the documentation cites.
+DOI_TITLES = {
+    "10.1063/1.863297": "Plasma equilibrium with rational magnetic surfaces",
+    "10.1088/0741-3335/42/6/303": "Ballooning stability optimization of low-aspect-ratio stellarators",
+}
+
+
+def test_doi_links_name_the_cited_paper():
+    links = []
+    for rel in _tracked():
+        if rel.endswith((".rst", ".md")):
+            text = " ".join((ROOT / rel).read_text(encoding="utf-8").split())
+            links += [(rel, doi, title) for title, doi in re.findall(r"`([^`<]+?) <https://doi\.org/([^>]+)>`_", text)]
+    assert links
+    bad = [f"{rel}: {doi} is not {title!r}" for rel, doi, title in links if DOI_TITLES.get(doi) != title]
+    assert not bad, "\n".join(bad)

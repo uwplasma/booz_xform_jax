@@ -190,10 +190,10 @@ Related References
 ------------------
 
 - A. H. Boozer, `Plasma equilibrium with rational magnetic surfaces
-  <https://doi.org/10.1063/1.863813>`_.
+  <https://doi.org/10.1063/1.863297>`_.
 - R. Sanchez, S. P. Hirshman, A. S. Ware, L. A. Berry, and D. A. Spong,
   `Ballooning stability optimization of low-aspect-ratio stellarators
-  <https://doi.org/10.1088/0741-3335/42/7/307>`_.
+  <https://doi.org/10.1088/0741-3335/42/6/303>`_.
 - `STELLOPT BOOZ_XFORM documentation
   <https://princetonuniversity.github.io/STELLOPT/BOOZ_XFORM.html>`_.
 - `HiddenSymmetries BOOZ_XFORM theory notes
