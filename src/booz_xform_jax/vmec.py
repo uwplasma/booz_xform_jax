@@ -703,8 +703,8 @@ def read_wout(self, filename: str, flux: bool = False) -> None:
     bsubumns0 = _np.asarray(ds.variables['bsubumns'][:]) if self.asym else _np.zeros_like(bmnc0)
     bsubvmnc0 = _np.asarray(ds.variables['bsubvmnc'][:])
     bsubvmns0 = _np.asarray(ds.variables['bsubvmns'][:]) if self.asym else _np.zeros_like(bmnc0)
-    # Determine number of radial surfaces
-    ns = rmnc0.shape[0]
+    # Number of radial surfaces; the coefficient arrays may be (mn_mode, radius)
+    ns = self.ns_vmec or rmnc0.shape[0]
     # Initialize variables for flux profiles
     phip0 = chi0 = pres0 = phi0 = None
     if flux:

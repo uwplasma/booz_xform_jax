@@ -8,7 +8,7 @@ import pytest
 from booz_xform_jax import Booz_xform
 
 
-def _write_square_wout(path, ns=5, mnmax=5, mnmax_nyq=7):
+def _write_square_wout(path, ns=5, mnmax=5, mnmax_nyq=7, mode_first=False):
     netCDF4 = pytest.importorskip("netCDF4")
 
     with netCDF4.Dataset(str(path), "w") as ds:  # type: ignore[attr-defined]
@@ -43,7 +43,8 @@ def _write_square_wout(path, ns=5, mnmax=5, mnmax_nyq=7):
             "zmns": 100.0 + nonnyq,
             "lmns": 0.01 * nonnyq,
         }.items():
-            ds.createVariable(name, "f8", ("radius", "mn_mode"))[:] = values
+            dims = ("mn_mode", "radius") if mode_first else ("radius", "mn_mode")
+            ds.createVariable(name, "f8", dims)[:] = values.T if mode_first else values
 
         nyq = np.ones((ns, mnmax_nyq))
         for name, values in {
@@ -51,7 +52,8 @@ def _write_square_wout(path, ns=5, mnmax=5, mnmax_nyq=7):
             "bsubumnc": 0.1 * nyq,
             "bsubvmnc": 0.2 * nyq,
         }.items():
-            ds.createVariable(name, "f8", ("radius", "mn_mode_nyq"))[:] = values
+            dims = ("mn_mode_nyq", "radius") if mode_first else ("radius", "mn_mode_nyq")
+            ds.createVariable(name, "f8", dims)[:] = values.T if mode_first else values
 
 
 def test_read_wout_uses_dimension_names_when_ns_equals_mnmax(tmp_path):
@@ -68,6 +70,18 @@ def test_read_wout_uses_dimension_names_when_ns_equals_mnmax(tmp_path):
     expected_m0 = 0.5 * (rmnc_input[:-1, 0] + rmnc_input[1:, 0])
     np.testing.assert_allclose(np.asarray(b.rmnc[0, :]), expected_m0)
 
+
+
+def test_read_wout_reads_mode_radius_files(tmp_path):
+    rows, cols = tmp_path / "wout_rows.nc", tmp_path / "wout_cols.nc"
+    _write_square_wout(rows, ns=9, mnmax=5, mnmax_nyq=7)
+    _write_square_wout(cols, ns=9, mnmax=5, mnmax_nyq=7, mode_first=True)
+    expected, actual = Booz_xform(verbose=0), Booz_xform(verbose=0)
+    expected.read_wout(str(rows))
+    actual.read_wout(str(cols))
+    assert actual.ns_in == 8
+    for name in ("rmnc", "zmns", "lmns", "bmnc", "bsubumnc", "bsubvmnc", "iota"):
+        np.testing.assert_array_equal(getattr(actual, name), getattr(expected, name))
 
 @pytest.mark.parametrize("shape", [(5, 5, 7), (9, 5, 9)])
 def test_typed_vmex_wout_preserves_square_coefficients(tmp_path, shape):
