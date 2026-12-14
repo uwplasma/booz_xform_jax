@@ -153,6 +153,89 @@ def _infer_layout_from_shape(
         "the array orientation."
     )
 
+def _full_to_half_mesh(f_full, xm, sqrt_s_full, sqrt_s_half, xp=jnp):
+    """R or Z harmonics from the VMEC full mesh ``(ns, mn)`` to the half mesh ``(ns - 1, mn)``.
+
+    Even m: average of the adjacent full-mesh values. Odd m: average of
+    ``f / sqrt(s)``, times ``sqrt(s)`` on the half mesh. m = 1 on the first
+    half-mesh surface: linear extrapolation of ``f / sqrt(s)`` from the
+    second and third full-mesh surfaces, as in the C++ booz_xform.
+    ``sqrt_s_full[0]`` must be 1 (it only divides the axis value, which odd
+    m do not use). With ``xp=jax.numpy`` (the default) it is differentiable
+    in ``f_full``; ``init_from_vmec`` passes NumPy to stay on the host.
+    """
+    xm = _np.asarray(xm)
+    odd = xm % 2 == 1
+    sf = sqrt_s_full[:, None]
+    even_half = 0.5 * (f_full[:-1] + f_full[1:])
+    odd_half = 0.5 * (f_full[:-1] / sf[:-1] + f_full[1:] / sf[1:]) * sqrt_s_half[:, None]
+    half = xp.where(odd, odd_half, even_half)
+    if _np.any(xm == 1):
+        axis = (1.5 * f_full[1] / sqrt_s_full[1] - 0.5 * f_full[2] / sqrt_s_full[2]) * sqrt_s_half[0]
+        half = xp.concatenate([xp.where(xm == 1, axis, half[0])[None], half[1:]], axis=0)
+    return half
+
+
+def vmec_half_mesh(
+    xm,
+    iotas,
+    rmnc,
+    zmns,
+    lmns,
+    bmnc,
+    bsubumnc,
+    bsubvmnc,
+    *,
+    rmns=None,
+    zmnc=None,
+    lmnc=None,
+    bmns=None,
+    bsubumns=None,
+    bsubvmns=None,
+    s_full=None,
+) -> dict:
+    """VMEC output arrays to the half-mesh inputs of the Boozer transform, in JAX.
+
+    The in-memory counterpart of what :meth:`Booz_xform.read_wout` and
+    :meth:`Booz_xform.read_wout_data` do after reading: drop the axis,
+    interpolate R and Z from the full to the half mesh (see
+    :func:`_full_to_half_mesh`), and keep lambda, the Nyquist spectra and
+    iota on the half mesh. Every array is radius first, ``(ns, mn)`` as in a
+    wout file, and may be a JAX tracer; ``xm`` (the non-Nyquist poloidal mode
+    numbers) and ``s_full`` (full-mesh flux, uniform on [0, 1] by default) are
+    concrete.
+
+    Returns a dict of surface-first arrays (``(ns - 1, mn)``, ``iota``
+    ``(ns - 1,)``) under the keyword names of
+    :func:`~booz_xform_jax.jax_api.booz_xform_jax` and
+    :func:`~booz_xform_jax.jax_api.booz_xform_jax_impl`. The asymmetric
+    entries are present when given. The half-mesh flux is
+    ``0.5 * (s_full[:-1] + s_full[1:])``.
+    """
+    ns_full = int(jnp.shape(rmnc)[0])
+    if ns_full < 3:
+        raise ValueError("vmec_half_mesh needs at least 3 full-mesh surfaces")
+    if s_full is None:
+        s_full = (1.0 / (ns_full - 1.0)) * _np.arange(ns_full)  # as init_from_vmec
+    s_full = _np.asarray(s_full, dtype=float)
+    if s_full.shape != (ns_full,):
+        raise ValueError(f"s_full must have shape ({ns_full},), got {s_full.shape}")
+    sqrt_s_full = _np.sqrt(s_full)
+    sqrt_s_full[0] = 1.0
+    s_half = 0.5 * (s_full[:-1] + s_full[1:])
+    sqrt_s_half = _np.sqrt(s_half)
+
+    out = {"iota": jnp.asarray(iotas)[1:]}
+    for name, value in (("rmnc", rmnc), ("zmns", zmns), ("rmns", rmns), ("zmnc", zmnc)):
+        if value is not None:
+            out[name] = _full_to_half_mesh(jnp.asarray(value), xm, sqrt_s_full, sqrt_s_half)
+    for name, value in (("lmns", lmns), ("bmnc", bmnc), ("bsubumnc", bsubumnc), ("bsubvmnc", bsubvmnc),
+                        ("lmnc", lmnc), ("bmns", bmns), ("bsubumns", bsubumns), ("bsubvmns", bsubvmns)):
+        if value is not None:
+            out[name] = jnp.asarray(value)[1:]
+    return out
+
+
 def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
     """Initialise a :class:`~booz_xform_jax.core.Booz_xform` instance with VMEC data.
 
@@ -339,23 +422,14 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
     self.s_in = s_half.astype(float)
     self.ns_in = ns_in
 
-    # --- Radial interpolation for R and Z on half grid: rmnc, zmns (+ asym parts) ---
-    # rmnc0, zmns0, rmns0, zmnc0 currently have shape (ns_full, mnmax)
-    # We build rmnc_half and zmns_half by interpolating between full-grid points, as in the C++ code.
-    rmnc_half = _np.empty((mnmax, ns_in), dtype=float)
-    zmns_half = _np.empty((mnmax, ns_in), dtype=float)
+    # --- R and Z from the full to the half mesh (shared with vmec_half_mesh) ---
+    # rmnc_full, zmns_full, rmns_full, zmnc_full have shape (ns_full, mnmax);
+    # the stored arrays keep the C++ orientation rmnc(jmn, js) = (mnmax, ns_in).
+    def half(f_full):
+        f_full = _np.asarray(f_full, dtype=float)
+        return jnp.asarray(_full_to_half_mesh(f_full, xm, sqrt_s_full, sqrt_s_half, xp=_np).T, dtype=jnp.float64)
 
-    # For lambda harmonics (lmns and lmnc), the VMEC output already stores values on the
-    # half grid, so we do NOT perform radial interpolation. Instead, we drop the axis
-    # entry and reshape to (mnmax, ns_in), mimicking the original C++ code.
-    lmns_half = _np.empty((mnmax, ns_in), dtype=float)
-    if asym:
-        rmns_half = _np.empty((mnmax, ns_in), dtype=float)
-        zmnc_half = _np.empty((mnmax, ns_in), dtype=float)
-        lmnc_half = _np.empty((mnmax, ns_in), dtype=float)
-    else:
-        rmns_half = zmnc_half = lmnc_half = None
-
+    # Lambda is already on the half mesh in VMEC output: drop the axis only.
     def copy_half_mesh(arr: _np.ndarray, name: str) -> _np.ndarray:
         """Convert VMEC half-mesh array to (mnmax, ns_in) by dropping the axis.
 
@@ -382,106 +456,15 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
             f"expected (ns={ns_full}, mn={mnmax}) or (mn={mnmax}, ns={ns_full})"
         )
 
-
-    # Drop axis and reshape lmns (half mesh)
-    lmns_half[:, :] = copy_half_mesh(lmns0, "lmns0")
-
-    # Asymmetric lambda (if present) is also on the half mesh.
-    if asym and lmnc0 is not None and lmnc0.size > 0:
-        lmnc_half[:, :] = copy_half_mesh(lmnc0, "lmnc0")
-
-    # Interpolate RMNC and ZMNS from full grid (ns_full) to half grid (ns_in).
-    # For even m: average adjacent full‑grid points
-    # For odd m: interpolate f/√s on the full grid and multiply by √s on the half grid.
-
-    # -------- fully vectorised interpolation over m --------
-    even_mask = (xm % 2 == 0)
-    odd_mask = ~even_mask
-
-    even_idx = _np.nonzero(even_mask)[0]
-    odd_idx = _np.nonzero(odd_mask)[0]
-
-    # Even m: simple average of adjacent full-grid points\
-    if even_idx.size > 0:
-        rmnc_half[even_idx, :] = 0.5 * (
-            rmnc_full[:-1, even_idx] + rmnc_full[1:, even_idx]
-        ).T
-        zmns_half[even_idx, :] = 0.5 * (
-            zmns_full[:-1, even_idx] + zmns_full[1:, even_idx]
-        ).T
-        if asym:
-            rmns_half[even_idx, :] = 0.5 * (
-                rmns_full[:-1, even_idx] + rmns_full[1:, even_idx]
-            ).T
-            zmnc_half[even_idx, :] = 0.5 * (
-                zmnc_full[:-1, even_idx] + zmnc_full[1:, even_idx]
-            ).T
-
-
-    # Odd m: interpolate f/√s on the full grid and multiply by √s on the half grid.
-    if odd_idx.size > 0:
-        # shapes: (ns_in, n_odd)
-        rmnc_odd = 0.5 * (
-            (rmnc_full[:-1, odd_idx] / sqrt_s_full[:-1, None]) +
-            (rmnc_full[1:,  odd_idx] / sqrt_s_full[1:,  None])
-        ) * sqrt_s_half[:, None]
-        zmns_odd = 0.5 * (
-            (zmns_full[:-1, odd_idx] / sqrt_s_full[:-1, None]) +
-            (zmns_full[1:,  odd_idx] / sqrt_s_full[1:,  None])
-        ) * sqrt_s_half[:, None]
-
-        rmnc_half[odd_idx, :] = rmnc_odd.T
-        zmns_half[odd_idx, :] = zmns_odd.T
-
-        if asym:
-            rmns_odd = 0.5 * (
-                (rmns_full[:-1, odd_idx] / sqrt_s_full[:-1, None]) +
-                (rmns_full[1:,  odd_idx] / sqrt_s_full[1:,  None])
-            ) * sqrt_s_half[:, None]
-            zmnc_odd = 0.5 * (
-                (zmnc_full[:-1, odd_idx] / sqrt_s_full[:-1, None]) +
-                (zmnc_full[1:,  odd_idx] / sqrt_s_full[1:,  None])
-            ) * sqrt_s_half[:, None]
-
-            rmns_half[odd_idx, :] = rmns_odd.T
-            zmnc_half[odd_idx, :] = zmnc_odd.T
-
-        # m = 1 special axis extrapolation (for all mn with m==1)
-        axis_idx = _np.nonzero(xm == 1)[0]
-        if axis_idx.size > 0:
-            rmnc_axis = (
-                1.5 * rmnc_full[1, axis_idx] / sqrt_s_full[1]
-                - 0.5 * rmnc_full[2, axis_idx] / sqrt_s_full[2]
-            ) * sqrt_s_half[0]
-            zmns_axis = (
-                1.5 * zmns_full[1, axis_idx] / sqrt_s_full[1]
-                - 0.5 * zmns_full[2, axis_idx] / sqrt_s_full[2]
-            ) * sqrt_s_half[0]
-
-            rmnc_half[axis_idx, 0] = rmnc_axis
-            zmns_half[axis_idx, 0] = zmns_axis
-
-            if asym:
-                rmns_axis = (
-                    1.5 * rmns_full[1, axis_idx] / sqrt_s_full[1]
-                    - 0.5 * rmns_full[2, axis_idx] / sqrt_s_full[2]
-                ) * sqrt_s_half[0]
-                zmnc_axis = (
-                    1.5 * zmnc_full[1, axis_idx] / sqrt_s_full[1]
-                    - 0.5 * zmnc_full[2, axis_idx] / sqrt_s_full[2]
-                ) * sqrt_s_half[0]
-
-                rmns_half[axis_idx, 0] = rmns_axis
-                zmnc_half[axis_idx, 0] = zmnc_axis
-
-    # Now store these in the same orientation as the C++ internal rmnc(jmn, js)
-    # i.e. (mnmax, ns_in) as JAX arrays:
-    self.rmnc = jnp.asarray(rmnc_half, dtype=jnp.float64)
-    self.zmns = jnp.asarray(zmns_half, dtype=jnp.float64)
-    self.lmns = jnp.asarray(lmns_half, dtype=jnp.float64)
+    self.rmnc = half(rmnc_full)
+    self.zmns = half(zmns_full)
+    self.lmns = jnp.asarray(copy_half_mesh(lmns0, "lmns0"), dtype=jnp.float64)
     if asym:
-        self.rmns = jnp.asarray(rmns_half, dtype=jnp.float64)
-        self.zmnc = jnp.asarray(zmnc_half, dtype=jnp.float64)
+        self.rmns = half(rmns_full)
+        self.zmnc = half(zmnc_full)
+        lmnc_half = _np.empty((mnmax, ns_in), dtype=float)
+        if lmnc0 is not None and lmnc0.size > 0:
+            lmnc_half[:, :] = copy_half_mesh(lmnc0, "lmnc0")
         self.lmnc = jnp.asarray(lmnc_half, dtype=jnp.float64)
     else:
         self.rmns = None

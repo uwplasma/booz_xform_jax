@@ -1163,7 +1163,10 @@ class Booz_xform:
         alias for Boozer Jacobian harmonics, plus asymmetric spectra when
         ``asym`` is true.
         It is intended for end-to-end JIT/differentiable workflows and
-        does not populate the instance attributes (unlike `run`).
+        does not populate the instance attributes (unlike `run`). The
+        spectral attributes (``rmnc``, ``bmnc``, ``iota``, ...) may be JAX
+        tracers, so ``jax.grad`` and ``jax.jit`` of a function that sets
+        them and calls ``run_jax`` differentiate through the transform.
 
         ``magnetic_only=True`` returns only ``bmnc_b``, ``bmns_b``, the
         ``buco_b``/``bvco_b`` currents and the mode/surface metadata; the
@@ -1204,24 +1207,20 @@ class Booz_xform:
             xn_nyq=self.xn_nyq,
         )
 
-        # Ensure surface dimension is first (ns, mn)
-        rmnc = jnp.asarray(_np.asarray(self.rmnc)).T
-        zmns = jnp.asarray(_np.asarray(self.zmns)).T
-        lmns = jnp.asarray(_np.asarray(self.lmns)).T
-        bmnc = jnp.asarray(_np.asarray(self.bmnc)).T
-        bsubumnc = jnp.asarray(_np.asarray(self.bsubumnc)).T
-        bsubvmnc = jnp.asarray(_np.asarray(self.bsubvmnc)).T
-        iota = jnp.asarray(_np.asarray(self.iota))
+        # Surface dimension first (ns, mn). No host round trip: the spectra may
+        # be JAX tracers, so jax.grad and jax.jit reach booz_xform_jax_impl.
+        def surface_first(name, needs_asym=False):
+            value = getattr(self, name)
+            if value is None or (needs_asym and not self.asym):
+                return None
+            return jnp.asarray(value).T
 
-        rmns = jnp.asarray(_np.asarray(self.rmns)).T if self.asym and self.rmns is not None else None
-        zmnc = jnp.asarray(_np.asarray(self.zmnc)).T if self.asym and self.zmnc is not None else None
-        lmnc = jnp.asarray(_np.asarray(self.lmnc)).T if self.asym and self.lmnc is not None else None
-        bmns = jnp.asarray(_np.asarray(self.bmns)).T if self.asym and self.bmns is not None else None
-        bsubumns = (
-            jnp.asarray(_np.asarray(self.bsubumns)).T if self.asym and self.bsubumns is not None else None
+        rmnc, zmns, lmns, bmnc, bsubumnc, bsubvmnc = (
+            surface_first(name) for name in ("rmnc", "zmns", "lmns", "bmnc", "bsubumnc", "bsubvmnc")
         )
-        bsubvmns = (
-            jnp.asarray(_np.asarray(self.bsubvmns)).T if self.asym and self.bsubvmns is not None else None
+        iota = jnp.asarray(self.iota)
+        rmns, zmnc, lmnc, bmns, bsubumns, bsubvmns = (
+            surface_first(name, needs_asym=True) for name in ("rmns", "zmnc", "lmnc", "bmns", "bsubumns", "bsubvmns")
         )
 
         surface_indices = jnp.asarray(compute_surfs, dtype=jnp.int32)
