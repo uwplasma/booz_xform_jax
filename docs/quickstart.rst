@@ -170,7 +170,11 @@ full-to-half-mesh interpolation in JAX and returns the keyword arguments of
    out = booz_xform_jax(**half, xm=xm, xn=xn, xm_nyq=xm_nyq, xn_nyq=xn_nyq,
                         nfp=nfp, mboz=mboz, nboz=nboz)
 
-Here the arrays are radius first, ``(ns, mn)``, as in a wout file.
+Here the arrays are radius first, ``(ns, mn)``, as in a wout file, and are
+cast to float64. For an up-down asymmetric equilibrium (``lasym = T``), also
+pass ``rmns``, ``zmnc``, ``lmnc``, ``bmns``, ``bsubumns`` and ``bsubvmns`` to
+``vmec_half_mesh`` and ``asym=True`` to ``booz_xform_jax``: its default is
+``asym=False``, which ignores the asymmetric arrays.
 
 Examples
 --------

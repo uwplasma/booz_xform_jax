@@ -1172,6 +1172,7 @@ class Booz_xform:
         spectral attributes (``rmnc``, ``bmnc``, ``iota``, ...) may be JAX
         tracers, so ``jax.grad`` and ``jax.jit`` of a function that sets
         them and calls ``run_jax`` differentiate through the transform.
+        They are cast to float64, the precision ``read_wout`` stores.
 
         ``magnetic_only=True`` returns only ``bmnc_b``, ``bmns_b``, the
         ``buco_b``/``bvco_b`` currents and the mode/surface metadata; the
@@ -1218,12 +1219,12 @@ class Booz_xform:
             value = getattr(self, name)
             if value is None or (needs_asym and not self.asym):
                 return None
-            return jnp.asarray(value).T
+            return jnp.asarray(value, dtype=jnp.float64).T  # as read_wout stores them
 
         rmnc, zmns, lmns, bmnc, bsubumnc, bsubvmnc = (
             surface_first(name) for name in ("rmnc", "zmns", "lmns", "bmnc", "bsubumnc", "bsubvmnc")
         )
-        iota = jnp.asarray(self.iota)
+        iota = jnp.asarray(self.iota, dtype=jnp.float64)
         rmns, zmnc, lmnc, bmns, bsubumns, bsubvmns = (
             surface_first(name, needs_asym=True) for name in ("rmns", "zmnc", "lmnc", "bmns", "bsubumns", "bsubvmns")
         )

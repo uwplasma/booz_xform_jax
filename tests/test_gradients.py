@@ -126,3 +126,50 @@ def test_gradient_through_the_in_memory_half_mesh_matches_finite_differences(wou
         return out["rmnc_b"][0, _mode(out["ixm_b"], out["ixn_b"], 1)]
 
     _check(r_harmonic, [1.0, 1.0])
+
+
+ASYM_WOUT = os.path.join(os.path.dirname(__file__), "test_files", "wout_up_down_asymmetric_tokamak.nc")
+ASYM = ("rmns", "zmnc", "lmnc", "bmns", "bsubumns", "bsubvmns")
+
+
+def test_up_down_asymmetric_gradient_matches_finite_differences_at_two_steps():
+    with Dataset(ASYM_WOUT) as ds:
+        w = {k: np.asarray(ds.variables[k][:]) for k in (
+            "xm", "xn", "xm_nyq", "xn_nyq", "iotas", "rmnc", "zmns", "lmns", "bmnc", "bsubumnc", "bsubvmnc") + ASYM}
+        nfp = int(ds.variables["nfp"][...].item())
+    k, j = int(np.flatnonzero(w["xm"] == 1)[0]), int(np.flatnonzero(w["xm_nyq"] == 1)[0])  # a tokamak: n = 0 only
+    full = SURFACE + 1
+
+    def f(p):  # zmnc, lmnc and bmns enter only when asym=True
+        a = {name: w[name] for name in ASYM}
+        a["zmnc"] = jnp.asarray(w["zmnc"]).at[full, k].multiply(p[0])
+        a["lmnc"] = jnp.asarray(w["lmnc"]).at[full, k].multiply(p[1])
+        a["bmns"] = jnp.asarray(w["bmns"]).at[full, j].multiply(p[2])
+        half = vmec_half_mesh(w["xm"], w["iotas"], *(w[n] for n in (
+            "rmnc", "zmns", "lmns", "bmnc", "bsubumnc", "bsubvmnc")), **a)
+        out = booz_xform_jax(**half, asym=True, xm=w["xm"], xn=w["xn"], xm_nyq=w["xm_nyq"], xn_nyq=w["xn_nyq"],
+                             nfp=nfp, mboz=8, nboz=0, surface_indices=[SURFACE])
+        i = int(np.flatnonzero(np.asarray(out["ixm_b"]) == 1)[0])
+        return out["bmns_b"][0, i] + out["zmnc_b"][0, i]
+
+    p = np.ones(3)
+    grad = np.asarray(jax.grad(f)(jnp.asarray(p)))
+    assert np.all(np.isfinite(grad)) and np.all(grad != 0.0)
+    for step in (1e-2, 1e-3):
+        fd = np.array([(f(p + step * e) - f(p - step * e)) / (2 * step) for e in np.eye(3)])
+        np.testing.assert_allclose(grad, fd, rtol=1e-7)
+
+
+def test_float32_inputs_are_cast_to_float64(bx, wout):
+    single = {k: np.asarray(v, dtype=np.float32) for k, v in wout.items() if k not in ("xm", "xn", "xm_nyq", "xn_nyq", "nfp")}
+    half = vmec_half_mesh(wout["xm"], single["iotas"], *(single[k] for k in (
+        "rmnc", "zmns", "lmns", "bmnc", "bsubumnc", "bsubvmnc")))
+    assert {str(v.dtype) for v in half.values()} == {"float64"}
+    out = booz_xform_jax(**half, xm=wout["xm"], xn=wout["xn"], xm_nyq=wout["xm_nyq"], xn_nyq=wout["xn_nyq"],
+                         nfp=wout["nfp"], mboz=MBOZ, nboz=NBOZ, surface_indices=[SURFACE])
+    b = copy.copy(bx)
+    for name in ("rmnc", "zmns", "lmns", "bmnc", "bsubumnc", "bsubvmnc", "iota"):
+        setattr(b, name, jnp.asarray(getattr(bx, name), dtype=jnp.float32))
+    for result in (out, b.run_jax()):
+        for name in ("iota_b", "buco_b", "bvco_b", "bmnc_b", "rmnc_b"):
+            assert result[name].dtype == jnp.float64, name

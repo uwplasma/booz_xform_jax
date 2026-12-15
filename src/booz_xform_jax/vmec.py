@@ -9,7 +9,8 @@ The functions defined here operate on instances of
 :class:`~booz_xform_jax.core.Booz_xform`.  They are not intended to be
 called standalone; instead, call the corresponding methods on a
 Booz_xform object (``init_from_vmec`` and ``read_wout``), which
-delegate to these functions.
+delegate to these functions. The exception is :func:`vmec_half_mesh`,
+which is public and works on arrays held in memory.
 """
 
 from __future__ import annotations
@@ -203,14 +204,18 @@ def vmec_half_mesh(
     iota on the half mesh. Every array is radius first, ``(ns, mn)`` as in a
     wout file, and may be a JAX tracer; ``xm`` (the non-Nyquist poloidal mode
     numbers) and ``s_full`` (full-mesh flux, uniform on [0, 1] by default) are
-    concrete.
+    concrete. Arrays are cast to float64, as in :meth:`Booz_xform.read_wout`
+    (the cast keeps tracers traced).
 
     Returns a dict of surface-first arrays (``(ns - 1, mn)``, ``iota``
     ``(ns - 1,)``) under the keyword names of
     :func:`~booz_xform_jax.jax_api.booz_xform_jax` and
     :func:`~booz_xform_jax.jax_api.booz_xform_jax_impl`. The asymmetric
-    entries are present when given. The half-mesh flux is
-    ``0.5 * (s_full[:-1] + s_full[1:])``.
+    entries are present when given, but the dict has no ``asym`` flag:
+    :func:`~booz_xform_jax.jax_api.booz_xform_jax` defaults to
+    ``asym=False`` and then ignores them, so for an up-down asymmetric
+    equilibrium (``lasym = T``) call ``booz_xform_jax(**half, asym=True, ...)``.
+    The half-mesh flux is ``0.5 * (s_full[:-1] + s_full[1:])``.
     """
     ns_full = int(jnp.shape(rmnc)[0])
     if ns_full < 3:
@@ -225,14 +230,14 @@ def vmec_half_mesh(
     s_half = 0.5 * (s_full[:-1] + s_full[1:])
     sqrt_s_half = _np.sqrt(s_half)
 
-    out = {"iota": jnp.asarray(iotas)[1:]}
+    out = {"iota": jnp.asarray(iotas, dtype=jnp.float64)[1:]}
     for name, value in (("rmnc", rmnc), ("zmns", zmns), ("rmns", rmns), ("zmnc", zmnc)):
         if value is not None:
-            out[name] = _full_to_half_mesh(jnp.asarray(value), xm, sqrt_s_full, sqrt_s_half)
+            out[name] = _full_to_half_mesh(jnp.asarray(value, dtype=jnp.float64), xm, sqrt_s_full, sqrt_s_half)
     for name, value in (("lmns", lmns), ("bmnc", bmnc), ("bsubumnc", bsubumnc), ("bsubvmnc", bsubvmnc),
                         ("lmnc", lmnc), ("bmns", bmns), ("bsubumns", bsubumns), ("bsubvmns", bsubvmns)):
         if value is not None:
-            out[name] = jnp.asarray(value)[1:]
+            out[name] = jnp.asarray(value, dtype=jnp.float64)[1:]
     return out
 
 
