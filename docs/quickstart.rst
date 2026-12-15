@@ -156,7 +156,25 @@ For pipelines that already hold a VMEC result in memory, replace
 ``read_wout(...)`` with ``read_wout_data(wout)`` and then call ``run_jax(...)``
 or the functional API in the same way. This no-file path is validated against
 the file-backed transform for both stellarator-symmetric and asymmetric
-fixtures.
+fixtures. ``read_wout_data`` converts the arrays on the host, so it is not
+traced. To differentiate from in-memory VMEC arrays, for example a VMEX
+equilibrium, use ``vmec_half_mesh``: it does the same axis removal and
+full-to-half-mesh interpolation in JAX and returns the keyword arguments of
+``booz_xform_jax``:
+
+.. code-block:: python
+
+   from booz_xform_jax import booz_xform_jax, vmec_half_mesh
+
+   half = vmec_half_mesh(xm, iotas, rmnc, zmns, lmns, bmnc, bsubumnc, bsubvmnc)
+   out = booz_xform_jax(**half, xm=xm, xn=xn, xm_nyq=xm_nyq, xn_nyq=xn_nyq,
+                        nfp=nfp, mboz=mboz, nboz=nboz)
+
+Here the arrays are radius first, ``(ns, mn)``, as in a wout file, and are
+cast to float64. For an up-down asymmetric equilibrium (``lasym = T``), also
+pass ``rmns``, ``zmnc``, ``lmnc``, ``bmns``, ``bsubumns`` and ``bsubvmns`` to
+``vmec_half_mesh`` and ``asym=True`` to ``booz_xform_jax``: its default is
+``asym=False``, which ignores the asymmetric arrays.
 
 Examples
 --------
