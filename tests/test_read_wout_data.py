@@ -75,6 +75,22 @@ def test_read_wout_data_matches_read_wout(transpose):
     np.testing.assert_allclose(np.asarray(b_ref.iota), np.asarray(b_obj.iota))
 
 
+
+def test_boozer_currents_use_the_m0_n0_mode_in_any_mode_order():
+    wout_path = Path(__file__).resolve().parent / "test_files" / "wout_li383_1.4m.nc"
+    wout_like = _wout_like_from_netcdf(wout_path)
+    perm = np.roll(np.arange(wout_like.xm_nyq.size), 1)  # (m, n) = (0, 0) moves to row 1
+    for name in ("xm_nyq", "xn_nyq", "bmnc", "bmns", "bsubumnc", "bsubumns", "bsubvmnc", "bsubvmns"):
+        setattr(wout_like, name, getattr(wout_like, name)[..., perm])
+
+    b_ref = Booz_xform(verbose=0)
+    b_ref.read_wout(str(wout_path))
+    b_obj = Booz_xform(verbose=0)
+    b_obj.read_wout_data(wout_like)
+
+    np.testing.assert_allclose(b_obj.Boozer_I_all, b_ref.Boozer_I_all, rtol=1e-14, atol=0)
+    np.testing.assert_allclose(b_obj.Boozer_G_all, b_ref.Boozer_G_all, rtol=1e-14, atol=0)
+
 @pytest.mark.parametrize(
     ("wout_name", "mboz", "nboz", "surfaces"),
     [

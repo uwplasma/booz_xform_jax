@@ -548,10 +548,14 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
         self.bsubumns = None
         self.bsubvmns = None
 
-    # Store Boozer I and G profiles for all half-grid surfaces (as numpy).
-    # With our layout (mnmax_nyq, ns_in), the (m=0,n=0) mode is row 0.
-    self.Boozer_I_all = _np.asarray(self.bsubumnc[0, :])
-    self.Boozer_G_all = _np.asarray(self.bsubvmnc[0, :])
+    # Boozer I and G profiles for all half-grid surfaces: the (m=0, n=0) Nyquist
+    # row of the (mnmax_nyq, ns_in) arrays, which VMEC writes first but other
+    # writers need not.
+    idx00 = 0
+    if self.xm_nyq is not None and self.xn_nyq is not None:
+        idx00 = int(_np.flatnonzero((_np.asarray(self.xm_nyq) == 0) & (_np.asarray(self.xn_nyq) == 0))[0])
+    self.Boozer_I_all = _np.asarray(self.bsubumnc[idx00, :])
+    self.Boozer_G_all = _np.asarray(self.bsubvmnc[idx00, :])
     # Check for flux arrays
     if len(arrays) == 16:
         phip0, chi0, pres0, phi0 = ( _np.asarray(a) for a in arrays[12:16] )
