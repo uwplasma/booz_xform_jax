@@ -190,7 +190,7 @@ jobs:
         run: uv venv "$VIRTUAL_ENV" && uv pip install '.[test]'
 
       - name: Run test suite
-        run: uv run pytest -q -n "$CI_THREADS"
+        run: uv run pytest -q -n "$CI_THREADS" --cov --cov-report=term-missing
 
       - name: Smoke test installed CLI
         run: |

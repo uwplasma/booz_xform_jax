@@ -5,10 +5,10 @@ Primary Literature
 ------------------
 
 - A. H. Boozer, `Plasma equilibrium with rational magnetic surfaces
-  <https://doi.org/10.1063/1.863813>`_, *Physics of Fluids* 24, 1999 (1981).
+  <https://doi.org/10.1063/1.863297>`_, *Physics of Fluids* 24, 1999 (1981).
 - R. Sanchez, S. P. Hirshman, A. S. Ware, L. A. Berry, and D. A. Spong,
   `Ballooning stability optimization of low-aspect-ratio stellarators
-  <https://doi.org/10.1088/0741-3335/42/7/307>`_, *Plasma Physics and Controlled
+  <https://doi.org/10.1088/0741-3335/42/6/303>`_, *Plasma Physics and Controlled
   Fusion* 42, 641 (2000).
 
 Software And Documentation References

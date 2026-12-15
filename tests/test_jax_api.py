@@ -533,6 +533,16 @@ def test_default_resolution_is_that_of_the_cpp_code(method, wout_name):
     assert (b.mboz, b.nboz) == (6 * b.mpol, max(2 * b.ntor - 1, 0))
 
 
+@pytest.mark.parametrize("surface", [-1, 48])
+def test_run_jax_rejects_a_surface_outside_the_grid(surface):
+    """run() rejects these indices; run_jax() returned the last surface (-1) or NaN (48)."""
+    b = Booz_xform(verbose=0, mboz=4, nboz=2)
+    b.read_wout(os.path.join(TEST_DIR, "wout_li383_1.4m.nc"))
+    b.compute_surfs = [surface]
+    with pytest.raises(ValueError, match="outside"):
+        b.run_jax(jit=False)
+
+
 @pytest.mark.parametrize("wout_name", ["wout_li383_1.4m.nc", "wout_up_down_asymmetric_tokamak.nc"])
 def test_run_jax_jit_handles_a_changing_surface_count(wout_name):
     """Retrace the jitted transform for a second surface count on one object.
