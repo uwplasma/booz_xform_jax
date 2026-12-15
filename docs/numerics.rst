@@ -94,6 +94,9 @@ aliasing and poor recovery of high-order Boozer harmonics. In practice:
 - outer surfaces and strongly shaped configurations often require the highest
   transform resolution.
 
+When ``mboz`` and ``nboz`` are not set, ``run`` and ``run_jax`` use
+``6 * mpol`` and ``max(2 * ntor - 1, 0)``, the defaults of the C++ booz_xform.
+
 Plotting And Diagnostics
 ------------------------
 

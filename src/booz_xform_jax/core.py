@@ -268,9 +268,9 @@ class Booz_xform:
 
     mboz, nboz : int
         Maximum poloidal and toroidal mode numbers in the *Boozer*
-        spectrum. If not explicitly set by the user, these default to
-        ``mpol`` and ``ntor`` respectively (mirroring the original
-        BOOZ_XFORM behaviour).
+        spectrum. If not set by the user, these default to ``6 * mpol``
+        and ``max(2 * ntor - 1, 0)``, the defaults of the C++ booz_xform
+        (``init_from_vmec``) and of this package's command-line driver.
 
     mnboz : int
         Total number of Boozer harmonics retained. The enumeration
@@ -636,16 +636,16 @@ class Booz_xform:
         # ------------------------------------------------------------------
         # Boozer mode lists and grids
         # ------------------------------------------------------------------
-        # Default Boozer resolution: match VMEC angular resolution.
+        # Default Boozer resolution: that of the C++ booz_xform.
         if self.mboz is None:
             if self.mpol is None:
                 raise RuntimeError("mboz is not set and mpol is not available")
-            self.mboz = int(self.mpol)
+            self.mboz = 6 * int(self.mpol)
 
         if self.nboz is None:
             if self.ntor is None:
                 raise RuntimeError("nboz is not set and ntor is not available")
-            self.nboz = int(self.ntor)
+            self.nboz = max(2 * int(self.ntor) - 1, 0)
 
         if self._mode_lists_stale():
             self._prepare_mode_lists()
@@ -1185,15 +1185,15 @@ class Booz_xform:
         else:
             compute_surfs = _check_surfaces(self.compute_surfs, int(self.ns_in))
 
-        # Default Boozer resolution: match VMEC angular resolution.
+        # Default Boozer resolution: that of the C++ booz_xform.
         if self.mboz is None:
             if self.mpol is None:
                 raise RuntimeError("mboz is not set and mpol is not available")
-            self.mboz = int(self.mpol)
+            self.mboz = 6 * int(self.mpol)
         if self.nboz is None:
             if self.ntor is None:
                 raise RuntimeError("nboz is not set and ntor is not available")
-            self.nboz = int(self.ntor)
+            self.nboz = max(2 * int(self.ntor) - 1, 0)
 
         if self._mode_lists_stale():
             self._prepare_mode_lists()
