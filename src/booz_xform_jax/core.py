@@ -136,6 +136,15 @@ from .trig import _init_trig_np
 # -----------------------------------------------------------------------------
 
 
+def _check_surfaces(surfaces, ns_in: int) -> list:
+    """Return ``surfaces`` as a list; raise if an index is outside ``[0, ns_in)``."""
+    surfaces = list(surfaces)
+    for idx in surfaces:
+        if idx < 0 or idx >= ns_in:
+            raise ValueError(f"compute_surfs has an entry {idx} outside [0, {ns_in - 1}]")
+    return surfaces
+
+
 @dataclass
 class Booz_xform:
     """
@@ -622,11 +631,7 @@ class Booz_xform:
         if self.compute_surfs is None:
             self.compute_surfs = list(range(ns_in))
         else:
-            for idx in self.compute_surfs:
-                if idx < 0 or idx >= ns_in:
-                    raise ValueError(
-                        f"compute_surfs has an entry {idx} outside [0, {ns_in - 1}]"
-                    )
+            _check_surfaces(self.compute_surfs, ns_in)
 
         # ------------------------------------------------------------------
         # Boozer mode lists and grids
@@ -1181,7 +1186,7 @@ class Booz_xform:
         if self.compute_surfs is None:
             compute_surfs = list(range(int(self.ns_in)))
         else:
-            compute_surfs = list(self.compute_surfs)
+            compute_surfs = _check_surfaces(self.compute_surfs, int(self.ns_in))
 
         # Default Boozer resolution: match VMEC angular resolution.
         if self.mboz is None:
