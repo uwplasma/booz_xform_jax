@@ -99,7 +99,8 @@ def test_in_memory_half_mesh_matches_read_wout(bx, wout):
     half = vmec_half_mesh(wout["xm"], wout["iotas"], *(wout[k] for k in (
         "rmnc", "zmns", "lmns", "bmnc", "bsubumnc", "bsubvmnc")))
     for name in ("rmnc", "zmns", "lmns", "bmnc", "bsubumnc", "bsubvmnc"):
-        np.testing.assert_array_equal(np.asarray(half[name]), np.asarray(getattr(bx, name)).T)
+        # XLA may fuse the interpolation differently from NumPy: last-bit differences only
+        np.testing.assert_allclose(np.asarray(half[name]), np.asarray(getattr(bx, name)).T, rtol=1e-14, atol=1e-300)
     np.testing.assert_array_equal(np.asarray(half["iota"]), np.asarray(bx.iota))
 
 
