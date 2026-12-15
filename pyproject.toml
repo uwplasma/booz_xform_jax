@@ -34,7 +34,7 @@ classifiers = [
 keywords = ["boozer coordinates", "jax", "plasma physics", "stellarator", "vmec"]
 
 [project.optional-dependencies]
-test = ["pytest", "pytest-xdist", "vmex>=0.11.6; python_version >= '3.11'"]
+test = ["pytest", "pytest-xdist", "pytest-cov", "vmex>=0.11.6; python_version >= '3.11'"]
 docs = ["sphinx", "sphinx-rtd-theme"]
 dev = ["build", "pytest", "sphinx", "sphinx-rtd-theme"]
 
@@ -54,3 +54,16 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 markers = ["gpu: fast checks run on the GPU CI runner (also run on CPU)"]
+
+[tool.coverage.run]
+source = ["booz_xform_jax"]
+branch = true
+# the CLI tests run the installed command in subprocesses
+patch = ["subprocess"]
+
+[tool.coverage.paths]
+source = ["src/booz_xform_jax", "*/site-packages/booz_xform_jax", "*/src/booz_xform_jax"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true

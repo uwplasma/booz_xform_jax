@@ -460,3 +460,29 @@ def test_missing_or_wrong_inputs_name_the_fix(tmp_path: Path, capsys) -> None:
         locked.chmod(0o600)
     with pytest.raises(TypeError, match=r"use read_wout\(path\)"):
         b.read_wout_data(str(TEST_DIR / "wout_circular_tokamak.nc"))
+
+
+def test_cli_in_process_paths(tmp_path: Path, capsys, monkeypatch) -> None:
+    """Help, argument errors, both output modes, jlist filtering and file errors, in this process."""
+    from booz_xform_jax.cli import _normalize_output_extension, _parse_input_file, main
+
+    assert main([]) == 1 and "Invalid command line" in capsys.readouterr().out
+    assert main(["-h"]) == 0 and "ENTER INPUT FILE NAME" in capsys.readouterr().out
+    assert main(["a", "b", "c"]) == 1
+    for name in ("wout_x.nc", "wout.x.txt", "x", "dir/wout_x"):
+        assert _normalize_output_extension(name) == "x"
+
+    monkeypatch.chdir(tmp_path)
+    shutil.copy(TEST_DIR / "wout_circular_tokamak.nc", tmp_path / "wout.circ.nc")
+    (tmp_path / "in_booz.circ").write_text("4 0\n'circ'\n 2 3 99 -1\n")
+    assert main(["in_booz.circ"]) == 0  # screen output on
+    assert "TIME IN BOOZER TRANSFORM CODE" in capsys.readouterr().out
+    with Dataset(tmp_path / "boozmn_circ.nc") as ds:  # 99 and -1 are not surfaces
+        assert list(np.asarray(ds.variables["jlist"][:])) == [2, 3]
+
+    (tmp_path / "in_booz.bin").write_bytes(b"\xff\xfe\x00")
+    with pytest.raises(ValueError, match="expected an in_booz text file"):
+        _parse_input_file(tmp_path / "in_booz.bin")
+    with pytest.raises(OSError, match="Error opening input file"):
+        _parse_input_file(tmp_path / "in_booz.missing")
+    assert main(["in_booz.missing", "F"]) == 1 and "Error opening input file" in capsys.readouterr().out
