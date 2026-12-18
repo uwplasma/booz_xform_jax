@@ -40,9 +40,11 @@ These conventions are implemented in
 Differences from the C++ and Fortran booz_xform
 -----------------------------------------------
 
-The outputs equal those of the C++ booz_xform except in the cases below.
-Each case follows from the Boozer-coordinate definitions and is checked in
-``tests/test_vmec_inputs.py``.
+Two results differ from those of the C++ booz_xform on standard VMEC input.
+Each follows from the Boozer-coordinate definitions and is checked in
+``tests/test_vmec_inputs.py``. A third applies only to a non-uniform
+``s_in``: the m = 1 axis extrapolation uses the actual mesh spacing, where
+the C++ weights 1.5 and -0.5 hold for a uniform mesh.
 
 Quadrature below the VMEC orders. The C++ and Fortran codes size the grid
 from ``mboz`` and ``nboz`` alone (``nzeta = 1`` when ``nboz = 0``). When

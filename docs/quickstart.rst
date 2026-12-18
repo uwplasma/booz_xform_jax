@@ -88,8 +88,8 @@ Key points:
   been read yet. Each call adds to the current selection, starting from the
   default of all half-grid surfaces (``compute_surfs is None``), so the first
   call narrows the transform to exactly the surfaces you register. Assigning
-  ``bx.compute_surfs`` directly works too, and matches the original
-  BOOZ_XFORM API.
+  ``bx.compute_surfs`` directly after loading works too, and matches the
+  original BOOZ_XFORM API.
 - ``run()`` stores the Boozer spectra on the object.
 - ``write_boozmn()`` emits a NetCDF file compatible with the modern
   ``boozmn`` format.
