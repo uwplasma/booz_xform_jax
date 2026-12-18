@@ -24,15 +24,57 @@ Grid Construction
 -----------------
 
 For a requested transform resolution ``(mboz, nboz)``, the code constructs
-BOOZ_XFORM-style angular grids:
+BOOZ_XFORM-style angular grids with ``m_quad = max(mboz, m_vmec)`` and
+``n_quad = max(nboz, n_vmec)``, where ``m_vmec`` and ``n_vmec`` are the largest
+poloidal and toroidal (per field period) mode numbers of the VMEC spectra,
+Nyquist spectra included:
 
-- ``ntheta_full = 2 * (2 * mboz + 1)``,
-- ``nzeta_full = 2 * (2 * nboz + 1)`` when ``nboz > 0``,
+- ``ntheta_full = 2 * (2 * m_quad + 1)``,
+- ``nzeta_full = 2 * (2 * n_quad + 1)`` when ``n_quad > 0``, else 1,
 - a reduced poloidal half-grid is used for symmetric cases,
 - the toroidal angle spacing includes the VMEC field periodicity ``nfp``.
 
 These conventions are implemented in
 :func:`booz_xform_jax.jax_api.prepare_booz_xform_constants`.
+
+Differences from the C++ and Fortran booz_xform
+-----------------------------------------------
+
+The outputs equal those of the C++ booz_xform except in the cases below.
+Each case follows from the Boozer-coordinate definitions and is checked in
+``tests/test_vmec_inputs.py``.
+
+Quadrature below the VMEC orders. The C++ and Fortran codes size the grid
+from ``mboz`` and ``nboz`` alone (``nzeta = 1`` when ``nboz = 0``). When
+``mboz`` or ``nboz`` is below the VMEC orders, that grid aliases the VMEC
+fields, and the low-order Boozer modes carry the aliasing error.
+booz_xform_jax raises the grid to the VMEC orders. With ``mboz >= m_vmec`` and
+``nboz >= n_vmec`` the grid is the same, and every output array is
+bit-identical to the one from the C++ grid sizing. Maximum absolute error of
+``bmnc_b`` over all surfaces against a converged run (``mboz, nboz = 60, 36``
+or more, converged to 2e-14):
+
+========================================  ============  ===============  ===============
+Equilibrium (VMEC orders m, n)            mboz, nboz    C++ booz_xform   booz_xform_jax
+========================================  ============  ===============  ===============
+li383 (8, 5)                              4, 4          3.3e-4           8.3e-9
+li383 (8, 5)                              6, 3          6.3e-5           2.3e-8
+li383 (8, 5)                              12, 0         2.4e-1           7.8e-9
+Landreman-Sengupta-Plunk, lasym (9, 8)    4, 4          3.1e-7           2.7e-15
+Landreman-Sengupta-Plunk, lasym (9, 8)    12, 0         4.3e-2           1.6e-15
+Up-down asymmetric tokamak (11, 0)        4, 0          2.7e-4           2.7e-15
+Circular tokamak (11, 0)                  4, 0          5.9e-6           3.7e-15
+========================================  ============  ===============  ===============
+
+On li383, ``bmnc_b`` has a maximum of 1.7 T, so 3.3e-4 is a relative error
+of 1.9e-4. The larger grid costs time only in this regime: ``run()`` on
+li383 with ``mboz = nboz = 4`` takes 6 ms instead of 4 ms.
+
+Sign of ``phip_b``. booz_xform_jax sets ``phip_b = signgs * phipf / (2 pi)``,
+which is the VMEC half-mesh ``phips`` that the Fortran BOOZ_XFORM writes. The
+C++ code uses ``-phipf / (2 pi)``, which assumes ``signgs = -1``. For
+``signgs = -1`` the results are bit-identical. For ``signgs = +1`` the sign
+of ``phip_b`` is opposite to the C++ value and equal to the Fortran value.
 
 Separable Fourier Projection
 ----------------------------
