@@ -154,7 +154,19 @@ def _infer_layout_from_shape(
         "the array orientation."
     )
 
-def _full_to_half_mesh(f_full, xm, sqrt_s_full, sqrt_s_half, xp=jnp):
+def _normalize_signgs(value, *, allow_zero_default: bool = False) -> int:
+    """Validate and return the VMEC Jacobian sign (-1 or +1)."""
+    if value is None:
+        return -1
+    signgs = int(_np.asarray(value).item())
+    if allow_zero_default and signgs == 0:
+        return -1
+    if signgs not in (-1, 1):
+        raise ValueError(f"signgs must be -1 or 1, got {signgs}")
+    return signgs
+
+
+def _full_to_half_mesh(f_full, xm, sqrt_s_full, sqrt_s_half, *, s_full=None, s_half=None, xp=jnp):
     """R or Z harmonics from the VMEC full mesh ``(ns, mn)`` to the half mesh ``(ns - 1, mn)``.
 
     Even m: average of the adjacent full-mesh values. Odd m: average of
@@ -172,7 +184,18 @@ def _full_to_half_mesh(f_full, xm, sqrt_s_full, sqrt_s_half, xp=jnp):
     odd_half = 0.5 * (f_full[:-1] / sf[:-1] + f_full[1:] / sf[1:]) * sqrt_s_half[:, None]
     half = xp.where(odd, odd_half, even_half)
     if _np.any(xm == 1):
-        axis = (1.5 * f_full[1] / sqrt_s_full[1] - 0.5 * f_full[2] / sqrt_s_full[2]) * sqrt_s_half[0]
+        if f_full.shape[0] < 3:
+            raise ValueError("m=1 half-mesh extrapolation needs at least 3 full-mesh surfaces")
+        if s_full is not None:
+            s_half0 = float(s_half[0]) if s_half is not None else 0.5 * float(s_full[0] + s_full[1])
+            ds12 = float(s_full[2] - s_full[1])
+            if ds12 == 0.0:
+                raise ValueError("s_full[1] and s_full[2] must be distinct for m=1 extrapolation")
+            w1 = (float(s_full[2]) - s_half0) / ds12
+            w2 = (s_half0 - float(s_full[1])) / ds12
+        else:
+            w1, w2 = 1.5, -0.5
+        axis = (w1 * f_full[1] / sqrt_s_full[1] + w2 * f_full[2] / sqrt_s_full[2]) * sqrt_s_half[0]
         half = xp.concatenate([xp.where(xm == 1, axis, half[0])[None], half[1:]], axis=0)
     return half
 
@@ -233,7 +256,14 @@ def vmec_half_mesh(
     out = {"iota": jnp.asarray(iotas, dtype=jnp.float64)[1:]}
     for name, value in (("rmnc", rmnc), ("zmns", zmns), ("rmns", rmns), ("zmnc", zmnc)):
         if value is not None:
-            out[name] = _full_to_half_mesh(jnp.asarray(value, dtype=jnp.float64), xm, sqrt_s_full, sqrt_s_half)
+            out[name] = _full_to_half_mesh(
+                jnp.asarray(value, dtype=jnp.float64),
+                xm,
+                sqrt_s_full,
+                sqrt_s_half,
+                s_full=s_full,
+                s_half=s_half,
+            )
     for name, value in (("lmns", lmns), ("bmnc", bmnc), ("bsubumnc", bsubumnc), ("bsubvmnc", bsubvmnc),
                         ("lmnc", lmnc), ("bmns", bmns), ("bsubumns", bsubumns), ("bsubvmns", bsubvmns)):
         if value is not None:
@@ -241,7 +271,12 @@ def vmec_half_mesh(
     return out
 
 
-def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
+def init_from_vmec(
+    self,
+    *args,
+    s_in: Optional[_np.ndarray] = None,
+    signgs: Optional[int] = None,
+) -> None:
     """Initialise a :class:`~booz_xform_jax.core.Booz_xform` instance with VMEC data.
 
     This function accepts two calling conventions for compatibility
@@ -309,8 +344,8 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
     # Validate iotas
     if iotas.ndim != 1 or iotas.shape[0] != ns_full:
         raise ValueError("iotas must be a 1D array of length ns")
-    if ns_full < 2:
-        raise ValueError("ns must be at least 2 surfaces (including the axis)")
+    if ns_full < 3:
+        raise ValueError("ns must be at least 3 surfaces (including the axis)")
     # Validate number of arrays: expect either 12 (no flux) or 16 (with flux)
     if len(arrays) not in (12, 16):
         expected = 14 if isinstance(first, (int, _np.integer)) else 13
@@ -342,17 +377,17 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
         bsubvmns0,
     ) = arrays[:12]
     rmnc0 = _np.asarray(rmnc0)
-    rmns0 = _np.asarray(rmns0)
-    zmnc0 = _np.asarray(zmnc0)
+    rmns0 = None if rmns0 is None else _np.asarray(rmns0)
+    zmnc0 = None if zmnc0 is None else _np.asarray(zmnc0)
     zmns0 = _np.asarray(zmns0)
-    lmnc0 = _np.asarray(lmnc0)
+    lmnc0 = None if lmnc0 is None else _np.asarray(lmnc0)
     lmns0 = _np.asarray(lmns0)
     bmnc0 = _np.asarray(bmnc0)
-    bmns0 = _np.asarray(bmns0)
+    bmns0 = None if bmns0 is None else _np.asarray(bmns0)
     bsubumnc0 = _np.asarray(bsubumnc0)
-    bsubumns0 = _np.asarray(bsubumns0)
+    bsubumns0 = None if bsubumns0 is None else _np.asarray(bsubumns0)
     bsubvmnc0 = _np.asarray(bsubvmnc0)
-    bsubvmns0 = _np.asarray(bsubvmns0)
+    bsubvmns0 = None if bsubvmns0 is None else _np.asarray(bsubvmns0)
 
     # Determine mnmax from rmnc0. Support both (ns_full, mnmax)
     # and (mnmax, ns_full) layouts.  read_wout() stores a layout hint
@@ -398,8 +433,8 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
             )
         rmnc_full = rmnc0.T
         zmns_full = zmns0.T
-        rmns_full = rmns0.T
-        zmnc_full = zmnc0.T
+        rmns_full = None if rmns0 is None else rmns0.T
+        zmnc_full = None if zmnc0 is None else zmnc0.T
     else:
         raise ValueError(
             f"rmnc0 has unexpected shape {rmnc0.shape}; "
@@ -432,7 +467,18 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
     # the stored arrays keep the C++ orientation rmnc(jmn, js) = (mnmax, ns_in).
     def half(f_full):
         f_full = _np.asarray(f_full, dtype=float)
-        return jnp.asarray(_full_to_half_mesh(f_full, xm, sqrt_s_full, sqrt_s_half, xp=_np).T, dtype=jnp.float64)
+        return jnp.asarray(
+            _full_to_half_mesh(
+                f_full,
+                xm,
+                sqrt_s_full,
+                sqrt_s_half,
+                s_full=s_full,
+                s_half=s_half,
+                xp=_np,
+            ).T,
+            dtype=jnp.float64,
+        )
 
     # Lambda is already on the half mesh in VMEC output: drop the axis only.
     def copy_half_mesh(arr: _np.ndarray, name: str) -> _np.ndarray:
@@ -467,7 +513,7 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
     if asym:
         self.rmns = half(rmns_full)
         self.zmnc = half(zmnc_full)
-        lmnc_half = _np.empty((mnmax, ns_in), dtype=float)
+        lmnc_half = _np.zeros((mnmax, ns_in), dtype=float)
         if lmnc0 is not None and lmnc0.size > 0:
             lmnc_half[:, :] = copy_half_mesh(lmnc0, "lmnc0")
         self.lmnc = jnp.asarray(lmnc_half, dtype=jnp.float64)
@@ -504,9 +550,9 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
         bmnc_full = bmnc0.T
         bsubumnc_full = bsubumnc0.T
         bsubvmnc_full = bsubvmnc0.T
-        bmns_full = bmns0.T
-        bsubumns_full = bsubumns0.T
-        bsubvmns_full = bsubvmns0.T
+        bmns_full = None if bmns0 is None else bmns0.T
+        bsubumns_full = None if bsubumns0 is None else bsubumns0.T
+        bsubvmns_full = None if bsubvmns0 is None else bsubvmns0.T
     else:
         raise ValueError(
             f"bmnc0 has unexpected shape {bmnc0.shape}; "
@@ -544,34 +590,34 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
         idx00 = int(_np.flatnonzero((_np.asarray(self.xm_nyq) == 0) & (_np.asarray(self.xn_nyq) == 0))[0])
     self.Boozer_I_all = _np.asarray(self.bsubumnc[idx00, :])
     self.Boozer_G_all = _np.asarray(self.bsubvmnc[idx00, :])
+    # Clear cached Boozer mode lists and quadrature grids from any earlier
+    # read_boozmn() or run() call on this instance.
+    self.xm_b = None
+    self.xn_b = None
+    self.mnboz = None
+    self._mode_list_key = None
+    self._grid_key = None
+    self._prepared = False
+
+    if signgs is not None:
+        self.signgs = _normalize_signgs(signgs)
+    signgs_val = _normalize_signgs(getattr(self, "signgs", -1))
+
     # Check for flux arrays
     if len(arrays) == 16:
-        phip0, chi0, pres0, phi0 = ( _np.asarray(a) for a in arrays[12:16] )
-        ns_full = phip0.shape[0]
-        ns_in = ns_full - 1
+        phip0, chi0, pres0, phi0 = (_np.asarray(a, dtype=float) for a in arrays[12:16])
         two_pi = 2.0 * _np.pi
-
-        # Match C++ sizes and scaling
-        phip = _np.empty(ns_in + 1, dtype=float)
-        chi  = _np.empty(ns_in + 1, dtype=float)
-        pres = _np.empty(ns_in + 1, dtype=float)
-        phi  = _np.empty(ns_in + 1, dtype=float)
-
-        for j in range(ns_in + 1):
-            phip[j] = -phip0[j] / two_pi
-            chi[j]  = chi0[j]
-            pres[j] = pres0[j]
-            phi[j]  = phi0[j]
+        phip = (signgs_val / two_pi) * phip0
 
         # Store flux profiles on the half grid (drop the axis), to be consistent
         # with iota, rmnc, etc., which all live on ns_in surfaces.
         self.phip = jnp.asarray(phip[1:], dtype=jnp.float64)  # length ns_in
-        self.chi  = jnp.asarray(chi[1:],  dtype=jnp.float64)
-        self.pres = jnp.asarray(pres[1:], dtype=jnp.float64)
-        self.phi  = jnp.asarray(phi[1:],  dtype=jnp.float64)
+        self.chi = jnp.asarray(chi0[1:], dtype=jnp.float64)
+        self.pres = jnp.asarray(pres0[1:], dtype=jnp.float64)
+        self.phi = jnp.asarray(phi0[1:], dtype=jnp.float64)
 
         # Toroidal flux: keep the full-grid last value (outer surface)
-        self.toroidal_flux = float(phi[ns_full - 1])
+        self.toroidal_flux = float(phi0[-1])
     else:
         self.phip = self.chi = self.pres = self.phi = None
         self.toroidal_flux = 0.0
@@ -655,6 +701,10 @@ def read_wout(self, filename: str, flux: bool = False) -> None:
         # Fallback for SciPy file
         lasym = bool(getattr(ds, lasym_name, False))
     self.asym = lasym
+    if 'signgs' in ds.variables:
+        self.signgs = _normalize_signgs(ds.variables['signgs'][...], allow_zero_default=True)
+    else:
+        self.signgs = _normalize_signgs(getattr(ds, 'signgs', -1), allow_zero_default=True)
     # Read field periodicity
     self.nfp = int(ds.variables['nfp'][...].item())
     # Non‑Nyquist dimension sizes
@@ -700,17 +750,17 @@ def read_wout(self, filename: str, flux: bool = False) -> None:
     # Initialize variables for flux profiles
     phip0 = chi0 = pres0 = phi0 = None
     if flux:
-        # VMEC stores phipf as derivative of toroidal flux, sometimes named phipf or phips
+        # phipf is full-grid d(phi)/ds in Wb; phips is half-grid signgs/(2*pi) * d(phi)/ds.
         if 'phipf' in ds.variables:
-            phip0 = _np.asarray(ds.variables['phipf'][:])
+            phip0 = _np.asarray(ds.variables['phipf'][:], dtype=float)
         elif 'phips' in ds.variables:
-            phip0 = _np.asarray(ds.variables['phips'][:])
+            phip0 = (2.0 * _np.pi * self.signgs) * _np.asarray(ds.variables['phips'][:], dtype=float)
         if 'chi' in ds.variables:
-            chi0 = _np.asarray(ds.variables['chi'][:])
+            chi0 = _np.asarray(ds.variables['chi'][:], dtype=float)
         if 'pres' in ds.variables:
-            pres0 = _np.asarray(ds.variables['pres'][:])
+            pres0 = _np.asarray(ds.variables['pres'][:], dtype=float)
         if 'phi' in ds.variables:
-            phi0 = _np.asarray(ds.variables['phi'][:])
+            phi0 = _np.asarray(ds.variables['phi'][:], dtype=float)
     # Extract iotas before closing the dataset; shape (ns,)
     iotas = _np.asarray(ds.variables['iotas'][:])
     # Record additional scalar quantities before closing.  The aspect
@@ -783,6 +833,8 @@ def read_wout_data(self, wout, flux: bool = False) -> None:
 
     lasym = bool(getattr(wout, "lasym", getattr(wout, "asym", False)))
     self.asym = lasym
+    raw_signgs = getattr(wout, "signgs", None)
+    self.signgs = _normalize_signgs(raw_signgs, allow_zero_default=True)
     self.nfp = int(getattr(wout, "nfp"))
     self.mpol = int(getattr(wout, "mpol"))
     self.ntor = int(getattr(wout, "ntor"))
@@ -836,27 +888,47 @@ def read_wout_data(self, wout, flux: bool = False) -> None:
         out[1:] = _np.cumsum(0.5 * ds * (values[:-1] + values[1:]))
         return out
 
+    def integrate_half_uniform(values: _np.ndarray) -> _np.ndarray:
+        values = _np.asarray(values, dtype=float)
+        if values.ndim != 1:
+            raise ValueError("flux arrays must be 1D")
+        if values.size < 2:
+            return values.copy()
+        ds = 1.0 / (values.size - 1.0)
+        out = _np.zeros_like(values, dtype=float)
+        out[1:] = _np.cumsum(ds * values[1:])
+        return out
+
     phip0 = chi0 = pres0 = phi0 = None
+    phip_is_half = False
     if flux:
-        if hasattr(wout, "phipf"):
-            phip0 = _np.asarray(getattr(wout, "phipf"))
-        elif hasattr(wout, "phips"):
-            phip0 = _np.asarray(getattr(wout, "phips"))
+        raw_phipf = getattr(wout, "phipf", None)
+        raw_phips = getattr(wout, "phips", None)
+        if raw_phipf is not None:
+            phip0 = _np.asarray(raw_phipf, dtype=float)
+        elif raw_phips is not None:
+            phip0 = (2.0 * _np.pi * self.signgs) * _np.asarray(raw_phips, dtype=float)
+            phip_is_half = True
 
-        if hasattr(wout, "chi"):
-            chi0 = _np.asarray(getattr(wout, "chi"))
-        elif hasattr(wout, "chipf"):
-            chi0 = integrate_uniform(_np.asarray(getattr(wout, "chipf")))
+        raw_chi = getattr(wout, "chi", None)
+        raw_chipf = getattr(wout, "chipf", None)
+        if raw_chi is not None:
+            chi0 = _np.asarray(raw_chi, dtype=float)
+        elif raw_chipf is not None:
+            chi0 = integrate_uniform(_np.asarray(raw_chipf, dtype=float))
 
-        if hasattr(wout, "presf"):
-            pres0 = _np.asarray(getattr(wout, "presf"))
-        elif hasattr(wout, "pres"):
-            pres0 = _np.asarray(getattr(wout, "pres"))
+        raw_pres = getattr(wout, "pres", None)
+        raw_presf = getattr(wout, "presf", None)
+        if raw_pres is not None:
+            pres0 = _np.asarray(raw_pres, dtype=float)
+        elif raw_presf is not None:
+            pres0 = _np.asarray(raw_presf, dtype=float)
 
-        if hasattr(wout, "phi"):
-            phi0 = _np.asarray(getattr(wout, "phi"))
+        raw_phi = getattr(wout, "phi", None)
+        if raw_phi is not None:
+            phi0 = _np.asarray(raw_phi, dtype=float)
         elif phip0 is not None:
-            phi0 = integrate_uniform(phip0)
+            phi0 = integrate_half_uniform(phip0) if phip_is_half else integrate_uniform(phip0)
 
     args = [ns, iotas]
     args.extend([

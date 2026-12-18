@@ -301,6 +301,7 @@ class Booz_xform:
     # VMEC parameters read from the wout file
     nfp: int = 1
     asym: bool = False
+    signgs: int = -1
     # Verbosity as described in the docstring
     verbose: int | bool = 0
     mpol: int = 0
@@ -381,7 +382,12 @@ class Booz_xform:
     # Delegated methods from external modules
     # ------------------------------------------------------------------
 
-    def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
+    def init_from_vmec(
+        self,
+        *args,
+        s_in: Optional[_np.ndarray] = None,
+        signgs: Optional[int] = None,
+    ) -> None:
         """
         Load Fourier data from VMEC into this instance.
 
@@ -399,8 +405,10 @@ class Booz_xform:
             the axis; this element will be discarded so that
             ``s_in[0]`` on the instance is the first half-grid surface
             away from the axis.
+        signgs :
+            Optional VMEC Jacobian sign (-1 or +1). Defaults to ``self.signgs``.
         """
-        init_from_vmec(self, *args, s_in=s_in)
+        init_from_vmec(self, *args, s_in=s_in, signgs=signgs)
 
     def read_wout(self, filename: str, flux: bool = False) -> None:
         """
@@ -514,8 +522,23 @@ class Booz_xform:
         """True when the cached Boozer mode lists must be rebuilt."""
         if self.mnboz is None or self.xm_b is None or self.xn_b is None:
             return True
-        # Mode lists populated from a boozmn file carry no key; leave them be.
-        return self._mode_list_key is not None and self._mode_list_key != self._resolution_key()
+        return self._mode_list_key != self._resolution_key()
+
+    def _quadrature_bounds(self) -> tuple[int, int]:
+        """Return the maximum poloidal and toroidal mode numbers in VMEC inputs."""
+        m_candidates: List[int] = []
+        n_candidates: List[int] = []
+        if self.xm is not None and len(self.xm) > 0:
+            m_candidates.append(int(_np.max(_np.abs(self.xm))))
+        if self.xm_nyq is not None and len(self.xm_nyq) > 0:
+            m_candidates.append(int(_np.max(_np.abs(self.xm_nyq))))
+        if self.xn is not None and len(self.xn) > 0:
+            n_candidates.append(int(_np.max(_np.abs(_np.asarray(self.xn) // self.nfp))))
+        if self.xn_nyq is not None and len(self.xn_nyq) > 0:
+            n_candidates.append(int(_np.max(_np.abs(_np.asarray(self.xn_nyq) // self.nfp))))
+        m_in = max(m_candidates) if m_candidates else max(int(self.mpol or 0), int(self.mpol_nyq or 0))
+        n_in = max(n_candidates) if n_candidates else max(int(self.ntor or 0), int(self.ntor_nyq or 0))
+        return m_in, n_in
 
     def _setup_grids(self) -> None:
         """
@@ -550,13 +573,19 @@ class Booz_xform:
         if self.mboz is None or self.nboz is None:
             raise RuntimeError("mboz and nboz must be set before setting up grids")
 
-        key = self._resolution_key()
+        m_in, n_in = self._quadrature_bounds()
+        m_quad = max(int(self.mboz), m_in)
+        n_quad = max(int(self.nboz), n_in)
+
+        key = self._resolution_key() + (m_quad, n_quad)
         if self._prepared and self._grid_key == key:
             return
 
-        # Nominal angular resolutions (full θ range)
-        ntheta_full = 2 * (2 * self.mboz + 1)
-        nzeta_full = 2 * (2 * self.nboz + 1) if self.nboz > 0 else 1
+        # Nominal angular resolutions (full theta range). Keep at least the
+        # VMEC spectral orders so nboz=0 on a 3D equilibrium still integrates
+        # over zeta instead of collapsing to the zeta=0 plane.
+        ntheta_full = 2 * (2 * m_quad + 1)
+        nzeta_full = 2 * (2 * n_quad + 1) if n_quad > 0 else 1
         nu2_b = ntheta_full // 2 + 1  # number of θ rows in [0, π]
 
         if self.asym:
@@ -849,18 +878,28 @@ class Booz_xform:
         _bmod_all    = tcos_nyq_np @ bmnc_arr[:, _surfs_np]           # (N, ns_b)
 
         if self.asym:
+            if rmns_arr is not None:
+                _r_all = _r_all + tsin_non_np @ rmns_arr[:, _surfs_np]
+            if zmnc_arr is not None:
+                _z_all = _z_all + tcos_non_np @ zmnc_arr[:, _surfs_np]
             if lmnc_arr is not None:
                 _lmnc_s   = lmnc_arr[:, _surfs_np]
                 _lmnc_m_s = _lmnc_s * m_non_f_np[:, None]
                 _lmnc_n_s = _lmnc_s * n_non_f_np[:, None]
-                _r_all       = _r_all       + tsin_non_np @ rmns_arr[:, _surfs_np]
-                _z_all       = _z_all       + tcos_non_np @ zmnc_arr[:, _surfs_np]
-                _lam_all     = _lam_all     + tcos_non_np @ _lmnc_s
+                _lam_all      = _lam_all      + tcos_non_np @ _lmnc_s
                 _dlam_dth_all = _dlam_dth_all - tsin_non_np @ _lmnc_m_s
                 _dlam_dze_all = _dlam_dze_all + tsin_non_np @ _lmnc_n_s
-            if bsubumns_arr is not None:
-                _bsubumns_s = bsubumns_arr[:, _surfs_np]
-                _bsubvmns_s = bsubvmns_arr[:, _surfs_np]
+            if bsubumns_arr is not None or bsubvmns_arr is not None:
+                _bsubumns_s = (
+                    bsubumns_arr[:, _surfs_np]
+                    if bsubumns_arr is not None
+                    else _np.zeros_like(_bsubumnc_s)
+                )
+                _bsubvmns_s = (
+                    bsubvmns_arr[:, _surfs_np]
+                    if bsubvmns_arr is not None
+                    else _np.zeros_like(_bsubvmnc_s)
+                )
                 _wmnc_all = _np.where(m_nonzero_np[:, None],
                                       -_bsubumns_s / m_nyq_f_safe[:, None],
                                       _np.where(n_nonzero_only_np[:, None],
@@ -870,7 +909,8 @@ class Booz_xform:
                 _w_all      = _w_all      + tcos_nyq_np @ _wmnc_all
                 _dw_dth_all = _dw_dth_all - tsin_nyq_np @ _wmnc_m_s
                 _dw_dze_all = _dw_dze_all + tsin_nyq_np @ _wmnc_n_s
-                _bmod_all   = _bmod_all   + tsin_nyq_np @ bmns_arr[:, _surfs_np]
+            if bmns_arr is not None:
+                _bmod_all = _bmod_all + tsin_nyq_np @ bmns_arr[:, _surfs_np]
 
         # Pre-allocate reusable scratch buffers for the double-spectral step.
         # This eliminates ~10 small allocations per surface.
