@@ -84,7 +84,7 @@ The mode tables and trigonometric grids are built once and reused across surface
 
 Matched CLI transforms agree with STELLOPT BOOZ_XFORM to double precision, including nonzero sine coefficients. Times below include process startup and file I/O: Apple M2 CPU, float64, fastest of three fresh processes, compilation cache disabled.
 
-With `mboz` or `nboz` below the VMEC mode orders, booz_xform_jax integrates on a grid at the VMEC orders and the C++ and Fortran codes do not, so results differ from theirs by the aliasing error of the smaller grid (3.3e-4 T in `bmnc_b` for li383 at `mboz=nboz=4`, against 8.3e-9 T here). For `signgs=+1`, `phip_b` follows the Fortran sign. [Numerics](docs/numerics.rst) lists both differences with measurements.
+With `mboz` or `nboz` below the VMEC mode orders, booz_xform_jax integrates on a grid at the VMEC orders and the C++ and Fortran codes do not, so results differ from theirs by the aliasing error of the smaller grid (3.3e-4 T in `bmnc_b` for li383 at `mboz=nboz=4`, against 8.3e-9 T here). `phip_b` is the VMEC half-mesh `phips`, as in the Fortran code, so it differs from the C++ value when `signgs=+1` or when the toroidal flux is not linear in s. [Numerics](docs/numerics.rst) lists both differences with measurements.
 
 ![Runtime of BOOZ_XFORM and booz_xform_jax on four equilibria](docs/comparison_runtime.webp)
 

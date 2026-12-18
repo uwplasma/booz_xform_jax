@@ -146,6 +146,29 @@ def test_signgs_positive_controls_phip_sign(tmp_path):
     np.testing.assert_allclose(np.asarray(b_data_phips.phip), expected_phip, rtol=1e-13, atol=1e-14)
 
 
+def test_phip_is_half_mesh_phips_for_nonlinear_flux(tmp_path):
+    # phi = s/2 + s^2/2: phipf = 1/2 + s on the full mesh differs from phips on the half mesh.
+    wout_src = TEST_DIR / "wout_li383_1.4m.nc"
+    with Dataset(str(wout_src), "r") as ds:
+        s = np.linspace(0.0, 1.0, len(ds.variables["phipf"][:]))
+    s_half = 0.5 * (s[1:] + s[:-1])
+    phips = np.r_[0.0, -(0.5 + s_half) / (2.0 * np.pi)]
+    flux = {"phipf": 0.5 + s, "phips": phips, "phi": 0.5 * s + 0.5 * s**2}
+    wout_nl = tmp_path / "wout_nonlinear_flux.nc"
+    _copy_wout(wout_src, wout_nl, overrides=flux)
+    b_file = Booz_xform()
+    b_file.read_wout(str(wout_nl), flux=True)
+    wout_ns = _wout_namespace(wout_nl, include_flux=True)
+    b_data = Booz_xform()
+    b_data.read_wout_data(wout_ns, flux=True)
+    del wout_ns.phi
+    b_int = Booz_xform()
+    b_int.read_wout_data(wout_ns, flux=True)
+    for b in (b_file, b_data, b_int):
+        np.testing.assert_allclose(np.asarray(b.phip), phips[1:], rtol=1e-14, atol=0)
+    np.testing.assert_allclose(np.asarray(b_int.phi), flux["phi"][1:], rtol=1e-13, atol=0)
+
+
 def test_read_wout_data_prefers_half_grid_pres_over_presf():
     wout_path = TEST_DIR / "wout_li383_1.4m.nc"
     booz_ref = TEST_DIR / "boozmn_li383_1.4m.nc"

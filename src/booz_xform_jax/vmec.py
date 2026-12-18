@@ -675,11 +675,12 @@ def read_wout(self, filename: str, flux: bool = False) -> None:
     # Initialize variables for flux profiles
     phip0 = chi0 = pres0 = phi0 = None
     if flux:
-        # phipf is full-grid d(phi)/ds in Wb; phips is half-grid signgs/(2*pi) * d(phi)/ds.
-        if 'phipf' in ds.variables:
-            phip0 = _np.asarray(ds.variables['phipf'][:])
-        elif 'phips' in ds.variables:
+        # phips = signgs * d(phi)/ds / (2 pi) on the half mesh, where phip lives; phipf is
+        # d(phi)/ds on the full mesh and equals the half-mesh value only for linear phi(s).
+        if 'phips' in ds.variables:
             phip0 = (2.0 * _np.pi * self.signgs) * _np.asarray(ds.variables['phips'][:])
+        elif 'phipf' in ds.variables:
+            phip0 = _np.asarray(ds.variables['phipf'][:])
         if 'chi' in ds.variables:
             chi0 = _np.asarray(ds.variables['chi'][:])
         if 'pres' in ds.variables:
@@ -817,11 +818,11 @@ def read_wout_data(self, wout, flux: bool = False) -> None:
     phip0 = chi0 = pres0 = phi0 = None
     phip_is_half = False
     if flux:
-        if hasattr(wout, "phipf"):
-            phip0 = _np.asarray(getattr(wout, "phipf"))
-        elif hasattr(wout, "phips"):
+        if hasattr(wout, "phips"):
             phip0 = (2.0 * _np.pi * self.signgs) * _np.asarray(getattr(wout, "phips"))
             phip_is_half = True
+        elif hasattr(wout, "phipf"):
+            phip0 = _np.asarray(getattr(wout, "phipf"))
 
         if hasattr(wout, "chi"):
             chi0 = _np.asarray(getattr(wout, "chi"))

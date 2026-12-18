@@ -70,11 +70,14 @@ On li383, ``bmnc_b`` has a maximum of 1.7 T, so 3.3e-4 is a relative error
 of 1.9e-4. The larger grid costs time only in this regime: ``run()`` on
 li383 with ``mboz = nboz = 4`` takes 6 ms instead of 4 ms.
 
-Sign of ``phip_b``. booz_xform_jax sets ``phip_b = signgs * phipf / (2 pi)``,
-which is the VMEC half-mesh ``phips`` that the Fortran BOOZ_XFORM writes. The
-C++ code uses ``-phipf / (2 pi)``, which assumes ``signgs = -1``. For
-``signgs = -1`` the results are bit-identical. For ``signgs = +1`` the sign
-of ``phip_b`` is opposite to the C++ value and equal to the Fortran value.
+``phip_b``. booz_xform_jax sets ``phip_b`` to the VMEC half-mesh ``phips``,
+which is ``signgs * dphi/ds / (2 pi)`` and is the value the Fortran
+BOOZ_XFORM writes. The C++ code uses ``-phipf / (2 pi)`` at the full-mesh
+points, which assumes ``signgs = -1`` and a toroidal flux linear in s. On
+the bundled wouts the two are bit-identical. With ``signgs = +1`` the C++
+sign is opposite. With ``phi = s/2 + s^2/2`` on 49 surfaces the C++ value is
+2.0% off. A wout without ``phips`` falls back to ``signgs * phipf / (2 pi)``
+at the full-mesh points, as in the C++ code.
 
 Separable Fourier Projection
 ----------------------------
