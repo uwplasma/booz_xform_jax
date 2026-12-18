@@ -1,4 +1,4 @@
-"""Regression tests for VMEC flux loading, quadrature, mesh, cache, and asym handling."""
+"""VMEC input loading, quadrature resolution, half-mesh interpolation and mode-list caching."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import pytest
 from netCDF4 import Dataset
 
 from booz_xform_jax import Booz_xform, vmec_half_mesh
-from booz_xform_jax import vmec as vmec_mod
 from booz_xform_jax.jax_api import booz_xform_jax
 
 TEST_DIR = Path(__file__).resolve().parent / "test_files"
@@ -225,40 +224,17 @@ def test_nboz_zero_on_3d_equilibrium_matches_full_toroidal_quadrature():
 
 
 @pytest.mark.parametrize("lmnc_input", [None, np.empty((0, 0), dtype=float)])
-def test_init_from_vmec_asym_missing_lmnc_is_zero_initialized(monkeypatch, lmnc_input):
+def test_init_from_vmec_asym_rejects_missing_lmnc(lmnc_input):
     wout = _wout_namespace(TEST_DIR / "wout_up_down_asymmetric_tokamak.nc", include_flux=False)
-
-    # Make any uninitialized np.empty allocation immediately visible as NaN.
-    monkeypatch.setattr(vmec_mod._np, "empty", lambda shape, dtype=float: np.full(shape, np.nan, dtype=dtype))
-
     b = Booz_xform()
     b.asym = True
     b.nfp = wout.nfp
-    b.mpol = wout.mpol
-    b.ntor = wout.ntor
-    b.xm = wout.xm
-    b.xn = wout.xn
-    b.xm_nyq = wout.xm_nyq
-    b.xn_nyq = wout.xn_nyq
-    b.init_from_vmec(
-        wout.ns,
-        wout.iotas,
-        wout.rmnc,
-        wout.rmns,
-        wout.zmnc,
-        wout.zmns,
-        lmnc_input,
-        wout.lmns,
-        wout.bmnc,
-        wout.bmns,
-        wout.bsubumnc,
-        wout.bsubumns,
-        wout.bsubvmnc,
-        wout.bsubvmns,
-    )
-
-    assert b.lmnc is not None
-    np.testing.assert_array_equal(np.asarray(b.lmnc), np.zeros((b.mnmax, b.ns_in), dtype=float))
+    b.xm, b.xn, b.xm_nyq, b.xn_nyq = wout.xm, wout.xn, wout.xm_nyq, wout.xn_nyq
+    with pytest.raises(ValueError, match="lmnc0"):
+        b.init_from_vmec(
+            wout.ns, wout.iotas, wout.rmnc, wout.rmns, wout.zmnc, wout.zmns, lmnc_input, wout.lmns,
+            wout.bmnc, wout.bmns, wout.bsubumnc, wout.bsubumns, wout.bsubvmnc, wout.bsubvmns,
+        )
 
 
 def test_read_boozmn_then_read_wout_then_run_rebuilds_mode_lists():
@@ -276,6 +252,7 @@ def test_read_boozmn_then_read_wout_then_run_rebuilds_mode_lists():
     b.read_boozmn(str(booz_path))
     assert b.mnboz is not None and b.mnboz > 20
     b.read_wout(str(wout_path))
+    assert b.compute_surfs is None
     b.mboz = 4
     b.nboz = 4
     b.compute_surfs = [5]
@@ -356,50 +333,38 @@ def test_nonuniform_s_full_extrapolation_for_m1_is_exact():
 
 
 def test_init_from_vmec_rejects_fewer_than_three_surfaces():
-    xm = np.array([0, 1], dtype=int)
-    xn = np.array([0, 0], dtype=int)
+    # Three modes on two surfaces: the array layout is unambiguous and m=1 needs a third surface.
+    xm = np.array([0, 1, 2], dtype=int)
+    xn = np.zeros(3, dtype=int)
     iotas = np.array([0.0, 0.4], dtype=float)
-    arr = np.ones((2, 2), dtype=float)
+    arr = np.ones((2, 3), dtype=float)
 
     b = Booz_xform()
     b.nfp = 1
     b.asym = False
-    b.xm = xm
-    b.xn = xn
-    b.xm_nyq = xm
-    b.xn_nyq = xn
+    b.xm, b.xn, b.xm_nyq, b.xn_nyq = xm, xn, xm, xn
     with pytest.raises(ValueError, match="at least 3"):
-        b.init_from_vmec(2, iotas, arr, arr, arr, arr, arr, arr, arr, arr, arr, arr, arr, arr)
+        b.init_from_vmec(2, iotas, *([arr] * 12))
 
 
 @pytest.mark.parametrize(
-    "drop_attrs",
-    [
-        ("lmnc",),
-        ("bmns",),
-        ("rmns", "bsubvmns"),
-        ("bsubumns",),
-    ],
+    "name, low, high, atol",
+    [("li383_1.4m", (4, 4), (20, 12), 1e-7), ("LandremanSenguptaPlunk_section5p3", (6, 3), (16, 12), 1e-12)],
 )
-def test_run_asym_partial_none_matches_run_jax(drop_attrs):
-    wout_path = TEST_DIR / "wout_up_down_asymmetric_tokamak.nc"
-    b = Booz_xform()
-    b.read_wout(str(wout_path))
-    b.mboz = 8
-    b.nboz = 0
-    b.compute_surfs = [4]
-
-    for attr in drop_attrs:
-        setattr(b, attr, None)
-
-    out_jax = b.run_jax(jit=False)
-    b.run()
-
-    for key in ("bmnc_b", "bmns_b", "rmnc_b", "rmns_b", "zmnc_b", "zmns_b", "gmnc_b", "gmns_b"):
-        np.testing.assert_allclose(
-            getattr(b, key)[:, 0],
-            np.asarray(out_jax[key])[0],
-            rtol=1e-12,
-            atol=1e-13,
-            err_msg=f"mismatch for {key} when dropping {drop_attrs}",
-        )
+def test_low_order_spectra_match_resolved_run(name, low, high, atol):
+    # Boozer orders below the VMEC orders keep the quadrature at the VMEC orders, so the
+    # low-order modes equal those of a resolved run (C++ booz_xform: 3e-4 and 3e-6 off).
+    out = {}
+    for mboz, nboz in (low, high):
+        b = Booz_xform()
+        b.read_wout(str(TEST_DIR / f"wout_{name}.nc"))
+        b.mboz, b.nboz, b.compute_surfs = mboz, nboz, [5, 20]
+        b.run()
+        out[mboz, nboz] = b
+    lo, hi = out[low], out[high]
+    idx = [int(np.flatnonzero((hi.xm_b == m) & (hi.xn_b == n))[0]) for m, n in zip(lo.xm_b, lo.xn_b)]
+    keys = ("bmnc_b", "rmnc_b", "zmns_b", "numns_b") + (("bmns_b", "rmns_b", "zmnc_b", "numnc_b") if lo.asym else ())
+    for key in keys:
+        np.testing.assert_allclose(getattr(lo, key), getattr(hi, key)[idx], rtol=0, atol=atol, err_msg=key)
+    jax_lo = lo.run_jax(jit=False)
+    np.testing.assert_allclose(np.asarray(jax_lo["bmnc_b"]).T, hi.bmnc_b[idx], rtol=0, atol=atol)

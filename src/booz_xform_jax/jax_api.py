@@ -277,15 +277,9 @@ def _prepare_mode_lists(mboz: int, nboz: int, nfp: int) -> Tuple[jnp.ndarray, jn
 
 
 def _prepare_grids(
-    mboz: int,
-    nboz: int,
-    nfp: int,
-    asym: bool,
-    *,
-    m_in: int = 0,
-    n_in: int = 0,
+    mboz: int, nboz: int, nfp: int, asym: bool, *, m_in: int = 0, n_in: int = 0
 ) -> Tuple[int, int, int, jnp.ndarray, jnp.ndarray]:
-    """Prepare flattened (theta, zeta) grids following BOOZ_XFORM conventions."""
+    """Flattened (theta, zeta) grids as in BOOZ_XFORM, with orders raised to at least (m_in, n_in)."""
     m_quad = max(int(mboz), int(m_in))
     n_quad = max(int(nboz), int(n_in))
     ntheta_full = 2 * (2 * m_quad + 1)
@@ -331,12 +325,7 @@ def prepare_booz_xform_constants(
     nmax_nyq = int(jnp.max(jnp.abs(xn_nyq_arr // nfp)))
 
     ntheta, nzeta, nu2_b, theta_grid, zeta_grid = _prepare_grids(
-        mboz,
-        nboz,
-        nfp,
-        asym,
-        m_in=max(mmax_non, mmax_nyq),
-        n_in=max(nmax_non, nmax_nyq),
+        mboz, nboz, nfp, asym, m_in=max(mmax_non, mmax_nyq), n_in=max(nmax_non, nmax_nyq)
     )
     xm_b, xn_b = _prepare_mode_lists(mboz, nboz, nfp)
 

@@ -261,9 +261,6 @@ def read_boozmn(self, filename: str) -> None:
     self.toroidal_flux = d.get("toroidal_flux_b", 0.0)
     self.compute_surfs = [int(j) - 2 for j in d["jlist"]]
     self.xm_b, self.xn_b = d["ixm_b"], d["ixn_b"]
-    self._mode_list_key = None
-    self._grid_key = None
-    self._prepared = False
     self.iota = jnp.asarray(d["iota_b"][1:], dtype=jnp.float64)
     self.Boozer_I_all = d["buco_b"][1:]
     self.Boozer_G_all = d["bvco_b"][1:]
