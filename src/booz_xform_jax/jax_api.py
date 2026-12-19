@@ -276,10 +276,14 @@ def _prepare_mode_lists(mboz: int, nboz: int, nfp: int) -> Tuple[jnp.ndarray, jn
     return jnp.asarray(m_list, dtype=jnp.int32), jnp.asarray(n_list, dtype=jnp.int32)
 
 
-def _prepare_grids(mboz: int, nboz: int, nfp: int, asym: bool) -> Tuple[int, int, int, jnp.ndarray, jnp.ndarray]:
-    """Prepare flattened (theta, zeta) grids following BOOZ_XFORM conventions."""
-    ntheta_full = 2 * (2 * mboz + 1)
-    nzeta_full = 2 * (2 * nboz + 1) if nboz > 0 else 1
+def _prepare_grids(
+    mboz: int, nboz: int, nfp: int, asym: bool, *, m_in: int = 0, n_in: int = 0
+) -> Tuple[int, int, int, jnp.ndarray, jnp.ndarray]:
+    """Flattened (theta, zeta) grids as in BOOZ_XFORM, with orders raised to at least (m_in, n_in)."""
+    m_quad = max(int(mboz), int(m_in))
+    n_quad = max(int(nboz), int(n_in))
+    ntheta_full = 2 * (2 * m_quad + 1)
+    nzeta_full = 2 * (2 * n_quad + 1) if n_quad > 0 else 1
     nu2_b = ntheta_full // 2 + 1
     nu3_b = ntheta_full if asym else nu2_b
 
@@ -320,7 +324,9 @@ def prepare_booz_xform_constants(
     mmax_nyq = int(jnp.max(jnp.abs(xm_nyq_arr)))
     nmax_nyq = int(jnp.max(jnp.abs(xn_nyq_arr // nfp)))
 
-    ntheta, nzeta, nu2_b, theta_grid, zeta_grid = _prepare_grids(mboz, nboz, nfp, asym)
+    ntheta, nzeta, nu2_b, theta_grid, zeta_grid = _prepare_grids(
+        mboz, nboz, nfp, asym, m_in=max(mmax_non, mmax_nyq), n_in=max(nmax_non, nmax_nyq)
+    )
     xm_b, xn_b = _prepare_mode_lists(mboz, nboz, nfp)
 
     constants = BoozXformConstants(

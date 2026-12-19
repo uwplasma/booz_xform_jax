@@ -301,6 +301,7 @@ class Booz_xform:
     # VMEC parameters read from the wout file
     nfp: int = 1
     asym: bool = False
+    signgs: int = -1
     # Verbosity as described in the docstring
     verbose: int | bool = 0
     mpol: int = 0
@@ -514,23 +515,23 @@ class Booz_xform:
         """True when the cached Boozer mode lists must be rebuilt."""
         if self.mnboz is None or self.xm_b is None or self.xn_b is None:
             return True
-        # Mode lists populated from a boozmn file carry no key; leave them be.
-        return self._mode_list_key is not None and self._mode_list_key != self._resolution_key()
+        return self._mode_list_key != self._resolution_key()
 
-    def _setup_grids(self) -> None:
+    def _setup_grids(self, *, m_in: int = 0, n_in: int = 0) -> None:
         """
         Set up the (theta, zeta) grid and basic bookkeeping.
 
         This routine constructs a tensor-product grid in VMEC angles,
         following the grid-sizing logic from the original BOOZ_XFORM
-        code. The grid is slightly larger than the nominal Boozer
-        resolution to comfortably resolve products of harmonics.
+        code, with the orders raised to the VMEC input orders
+        ``(m_in, n_in)`` so that ``mboz`` or ``nboz`` below them does not
+        alias the VMEC fields.
 
         For symmetric equilibria (``asym == False``) we exploit
         stellarator symmetry to restrict θ to [0, π] plus the end
         points. In that case:
 
-          * ``ntheta_full = 2 * (2*mboz + 1)``
+          * ``ntheta_full = 2 * (2*m_quad + 1)``
           * we use only the first ``nu2_b = ntheta_full//2 + 1`` rows
             in θ, i.e. 0 ≤ θ ≤ π, and apply special 1/2 weights to the
             θ=0 and θ=π rows in the Fourier integrals.
@@ -550,13 +551,16 @@ class Booz_xform:
         if self.mboz is None or self.nboz is None:
             raise RuntimeError("mboz and nboz must be set before setting up grids")
 
-        key = self._resolution_key()
+        m_quad = max(int(self.mboz), int(m_in))
+        n_quad = max(int(self.nboz), int(n_in))
+
+        key = self._resolution_key() + (m_quad, n_quad)
         if self._prepared and self._grid_key == key:
             return
 
-        # Nominal angular resolutions (full θ range)
-        ntheta_full = 2 * (2 * self.mboz + 1)
-        nzeta_full = 2 * (2 * self.nboz + 1) if self.nboz > 0 else 1
+        # Angular resolutions over the full theta range.
+        ntheta_full = 2 * (2 * m_quad + 1)
+        nzeta_full = 2 * (2 * n_quad + 1) if n_quad > 0 else 1
         nu2_b = ntheta_full // 2 + 1  # number of θ rows in [0, π]
 
         if self.asym:
@@ -650,7 +654,17 @@ class Booz_xform:
         if self._mode_lists_stale():
             self._prepare_mode_lists()
 
-        self._setup_grids()
+        xm_non_np = _np.asarray(self.xm, dtype=int)
+        xn_non_np = _np.asarray(self.xn, dtype=int)
+        xm_nyq_np = _np.asarray(self.xm_nyq, dtype=int)
+        xn_nyq_np = _np.asarray(self.xn_nyq, dtype=int)
+
+        mmax_non = int(_np.max(_np.abs(xm_non_np)))
+        nmax_non = int(_np.max(_np.abs(xn_non_np // self.nfp)))
+        mmax_nyq = int(_np.max(_np.abs(xm_nyq_np)))
+        nmax_nyq = int(_np.max(_np.abs(xn_nyq_np // self.nfp)))
+
+        self._setup_grids(m_in=max(mmax_non, mmax_nyq), n_in=max(nmax_non, nmax_nyq))
 
         if _verbose:
             print(
@@ -677,21 +691,12 @@ class Booz_xform:
         # Precompute trig tables for VMEC spectra (non-Nyquist and Nyquist)
         # and hoist all per-mode trig combinations out of the surface loop.
         # ------------------------------------------------------------------
-        xm_non_np = _np.asarray(self.xm, dtype=int)
-        xn_non_np = _np.asarray(self.xn, dtype=int)
-        xm_nyq_np = _np.asarray(self.xm_nyq, dtype=int)
-        xn_nyq_np = _np.asarray(self.xn_nyq, dtype=int)
-
         # Non-Nyquist (geometry, λ):
-        mmax_non = int(_np.max(_np.abs(xm_non_np)))
-        nmax_non = int(_np.max(_np.abs(xn_non_np // self.nfp)))
         cosm, sinm, cosn, sinn = _init_trig_np(
             theta_grid, zeta_grid, mmax_non, nmax_non, self.nfp
         )
 
         # Nyquist (w, |B|):
-        mmax_nyq = int(_np.max(_np.abs(xm_nyq_np)))
-        nmax_nyq = int(_np.max(_np.abs(xn_nyq_np // self.nfp)))
         cosm_nyq, sinm_nyq, cosn_nyq, sinn_nyq = _init_trig_np(
             theta_grid, zeta_grid, mmax_nyq, nmax_nyq, self.nfp
         )
