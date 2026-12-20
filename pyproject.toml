@@ -16,7 +16,10 @@ dependencies = [
   "jax>=0.6.2",
   "jaxlib>=0.6.2",
   "numpy",
-  "netCDF4",
+  # netCDF4 before 1.7.5 assigns to ndarray.shape when writing 2-D variables,
+  # which NumPy 2.5 deprecates; 1.7.5 needs Python 3.11, NumPy 2.5 needs 3.12.
+  "netCDF4>=1.7.5; python_version >= '3.11'",
+  "netCDF4; python_version < '3.11'",
   "scipy",
   "matplotlib",
 ]
@@ -54,6 +57,8 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 markers = ["gpu: fast checks run on the GPU CI runner (also run on CPU)"]
+# A deprecation warning raised from the package's own code fails the suite.
+filterwarnings = ["error::DeprecationWarning:booz_xform_jax"]
 
 [tool.coverage.run]
 source = ["booz_xform_jax"]
