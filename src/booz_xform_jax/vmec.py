@@ -243,6 +243,36 @@ def vmec_half_mesh(
     return out
 
 
+def interpolate_in_flux(fields, s_half, s, *, xm, xm_nyq):
+    """Half-mesh transform inputs at any normalized toroidal flux ``s``, in JAX.
+
+    ``fields`` maps the names returned by :func:`vmec_half_mesh` to
+    surface-first arrays on the increasing half mesh ``s_half``. The result has
+    ``len(s)`` surfaces and the same names. Each harmonic is a cubic through the
+    four nearest surfaces, with odd m divided by ``sqrt(s)`` first; a value of
+    ``s`` on the mesh returns that surface bit for bit. Differentiable in the
+    fields and in ``s``; the derivative in ``s`` jumps at mesh surfaces. ``s``
+    beyond the first or last half-mesh surface is extrapolated.
+    """
+    x, s = jnp.asarray(s_half, dtype=jnp.float64), jnp.atleast_1d(jnp.asarray(s, dtype=jnp.float64))
+    if x.size < 4:
+        raise ValueError("Interpolation in flux needs at least 4 half-mesh surfaces")
+    rows = jnp.clip(jnp.searchsorted(x, s) - 2, 0, x.size - 4)[:, None] + jnp.arange(4)
+    nodes, same = x[rows], jnp.eye(4, dtype=bool)
+    gap = jnp.where(same, 1.0, nodes[:, :, None] - nodes[:, None, :])
+    weight = jnp.prod(jnp.where(same, 1.0, s[:, None, None] - nodes[:, None, :]) / gap, axis=2)
+    odd_weight = weight * jnp.sqrt(s[:, None] / nodes)
+    out = {}
+    for name, value in fields.items():
+        value = jnp.asarray(value, dtype=jnp.float64)[rows]
+        if name == "iota":
+            out[name] = jnp.sum(weight * value, axis=1)
+            continue
+        odd = _np.asarray(xm_nyq if name.startswith("b") else xm) % 2 == 1
+        out[name] = jnp.sum(jnp.where(odd, odd_weight[..., None], weight[..., None]) * value, axis=1)
+    return out
+
+
 def _half_mesh_flux(phi):
     """Normalized toroidal flux on the half mesh, or None to keep the uniform labels.
 
@@ -594,6 +624,7 @@ def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
     # expand it lazily, so register_surfaces() after loading narrows the
     # selection. Loading VMEC data resets the selection, as the C++ code does.
     self.compute_surfs = None
+    self._off_mesh = False
     return None
 
 

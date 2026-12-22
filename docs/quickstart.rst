@@ -83,6 +83,10 @@ Key points:
   ``register_surfaces(10)`` selects the single surface with index 10. To spread
   ``n`` surfaces over the plasma, pass flux values, e.g.
   ``bx.register_surfaces(np.linspace(0.0, 1.0, n))``.
+- ``register_surfaces`` moves a flux value to the nearest VMEC half-mesh
+  surface; ``bx.s_b`` holds the flux it used. ``at = bx.at_flux([0.25, 0.5])``
+  returns a copy with surfaces at exactly those fluxes, for ``at.run()`` or
+  ``at.run_jax()``. Arrays held in memory use ``interpolate_in_flux``.
 - Call ``register_surfaces`` *after* loading the VMEC data; it validates the
   surfaces against the equilibrium and raises ``RuntimeError`` if no data has
   been read yet. Each call adds to the current selection, starting from the

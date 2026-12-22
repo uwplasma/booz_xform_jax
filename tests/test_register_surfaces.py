@@ -12,11 +12,12 @@ result and the written boozmn file.
 
 import os
 
+import jax
 import netCDF4
 import numpy as np
 import pytest
 
-from booz_xform_jax import Booz_xform
+from booz_xform_jax import Booz_xform, interpolate_in_flux
 
 TEST_DIR = os.path.join(os.path.dirname(__file__), 'test_files')
 WOUT = os.path.join(TEST_DIR, 'wout_li383_1.4m.nc')
@@ -150,3 +151,47 @@ def test_changing_boozer_resolution_between_run_jax_calls_is_honoured() -> None:
 
     assert np.asarray(first["bmnc_b"]).shape != np.asarray(second["bmnc_b"]).shape
     assert int(np.asarray(b.xm_b).max()) == 11
+
+
+def test_flux_interpolation_is_exact_for_regular_cubic_harmonics() -> None:
+    """A regular odd-m harmonic is sqrt(s) times a smooth function of s, an even one is smooth."""
+    xm = np.array([0, 1, 2, 3])
+    x = np.linspace(0.0, 1.0, 12)
+    s_half = (0.5 * (x[1:] + x[:-1])) ** 1.5  # nonuniform in flux
+    s = np.array([0.013, 0.3, 0.71, 1.0])
+
+    def harmonics(s):
+        cubic = 1.0 - 2.0 * s + 0.7 * s**2 + 0.4 * s**3
+        return cubic[:, None] * np.where(xm % 2 == 1, np.sqrt(s)[:, None], 1.0)
+
+    out = interpolate_in_flux({"rmnc": harmonics(s_half), "iota": s_half**3}, s_half, s, xm=xm, xm_nyq=xm)
+    np.testing.assert_allclose(out["rmnc"], harmonics(s), rtol=1e-12)
+    np.testing.assert_allclose(out["iota"], s**3, rtol=1e-12)
+
+
+def test_at_flux_on_the_mesh_is_the_mesh_surface(tmp_path) -> None:
+    b = _loaded()
+    b.compute_surfs = [0, 23, int(b.ns_in) - 1]
+    at = b.at_flux(b.s_in[b.compute_surfs])
+    b.run()
+    at.run()
+    for name in ("bmnc_b", "rmnc_b", "zmns_b", "numns_b", "gmnc_b", "s_b", "Boozer_I", "Boozer_G"):
+        np.testing.assert_array_equal(getattr(at, name), getattr(b, name))
+    with pytest.raises(ValueError, match="mesh index"):
+        at.write_boozmn(str(tmp_path / "boozmn.nc"))
+    with pytest.raises(ValueError, match="flux"):
+        b.at_flux(0.0)
+
+
+def test_at_flux_derivative_in_flux_matches_finite_differences() -> None:
+    b = _loaded()
+
+    def spectrum(s):
+        return b.at_flux(s).run_jax(jit=False, magnetic_only=True)["bmnc_b"][0]
+
+    s, h = 0.3, 1e-5  # inside a mesh interval
+    value, slope = jax.jvp(spectrum, (s,), (1.0,))
+    difference = (spectrum(s + h) - spectrum(s - h)) / (2 * h)
+    np.testing.assert_allclose(slope, difference, atol=1e-8 * np.max(np.abs(difference)))
+    pullback = jax.grad(lambda x: spectrum(x) @ value)(s)
+    np.testing.assert_allclose(pullback, slope @ value, rtol=1e-12)

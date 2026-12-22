@@ -25,7 +25,7 @@ from .jax_api import (
     prepare_booz_xform_plan,
     prepare_booz_xform_constants_from_inputs,
 )
-from .vmec import vmec_half_mesh
+from .vmec import interpolate_in_flux, vmec_half_mesh
 from .cli import run_from_legacy_input
 from .io_utils import load_boozmn as read_boozmn
 
@@ -52,6 +52,7 @@ __all__ = [
     "booz_xform_jax_impl",
     "booz_xform_from_inputs",
     "vmec_half_mesh",
+    "interpolate_in_flux",
     "run_from_legacy_input",
     "__version__",
 ]
