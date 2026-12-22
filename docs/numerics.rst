@@ -24,10 +24,11 @@ Grid Construction
 -----------------
 
 For a requested transform resolution ``(mboz, nboz)``, the code constructs
-BOOZ_XFORM-style angular grids with ``m_quad = max(mboz, m_vmec)`` and
-``n_quad = max(nboz, n_vmec)``, where ``m_vmec`` and ``n_vmec`` are the largest
-poloidal and toroidal (per field period) mode numbers of the VMEC spectra,
-Nyquist spectra included:
+BOOZ_XFORM-style angular grids with ``m_quad = max(mboz, m_vmec, mean)`` and
+``n_quad = max(nboz, n_vmec, mean)``, where ``m_vmec`` and ``n_vmec`` are the
+largest poloidal and toroidal (per field period) mode numbers of the VMEC
+spectra, Nyquist spectra included, and ``mean`` is ``(mboz + nboz + 1) // 2``.
+Without toroidal modes ``n_quad`` is 0:
 
 - ``ntheta_full = 2 * (2 * m_quad + 1)``,
 - ``nzeta_full = 2 * (2 * n_quad + 1)`` when ``n_quad > 0``, else 1,
@@ -50,8 +51,9 @@ Quadrature below the VMEC orders. The C++ and Fortran codes size the grid
 from ``mboz`` and ``nboz`` alone (``nzeta = 1`` when ``nboz = 0``). When
 ``mboz`` or ``nboz`` is below the VMEC orders, that grid aliases the VMEC
 fields, and the low-order Boozer modes carry the aliasing error.
-booz_xform_jax raises the grid to the VMEC orders. With ``mboz >= m_vmec`` and
-``nboz >= n_vmec`` the grid is the same, and every output array is
+booz_xform_jax raises the grid to the VMEC orders. With ``mboz >= m_vmec``,
+``nboz >= n_vmec`` and ``mboz`` equal to ``nboz`` the grid is the same, and
+every output array is
 bit-identical to the one from the C++ grid sizing. Maximum absolute error of
 ``bmnc_b`` over all surfaces against a converged run (``mboz, nboz = 60, 36``
 or more, converged to 2e-14):
