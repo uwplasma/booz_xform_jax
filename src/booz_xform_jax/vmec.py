@@ -243,6 +243,33 @@ def vmec_half_mesh(
     return out
 
 
+def _half_mesh_flux(phi):
+    """Normalized toroidal flux on the half mesh, or None to keep the uniform labels.
+
+    ``phi`` is the toroidal flux on the full VMEC mesh, which is uniform in the
+    VMEC radial label and not in flux when ``APHI`` is nonlinear. Midpoint values
+    are fourth-order in the interior and stay between their full-mesh neighbours.
+    None when ``phi`` is missing, zero at the edge or linear to rounding.
+    """
+    phi = _np.zeros(1) if phi is None else _np.asarray(phi, dtype=float)
+    if phi.size < 3 or not _np.isfinite(phi).all() or phi[-1] == 0.0:
+        return None
+    full = phi / phi[-1]
+    # VMEC sums phi over the mesh, so rounding grows with the number of surfaces.
+    tol = 8 * phi.size * _np.finfo(float).eps
+    if _np.allclose(full, _np.linspace(0.0, 1.0, phi.size), rtol=0, atol=tol):
+        return None
+    half = 0.5 * (full[1:] + full[:-1]) - _np.diff(_np.gradient(full, edge_order=2)) / 8
+    return _np.clip(half, _np.minimum(full[1:], full[:-1]), _np.maximum(full[1:], full[:-1]))
+
+
+def _set_flux_labels(self, phi) -> None:
+    """Label the half-mesh surfaces by normalized toroidal flux where ``phi`` is nonlinear."""
+    s_half = _half_mesh_flux(phi)
+    if s_half is not None:
+        self.s_in = s_half
+
+
 def init_from_vmec(self, *args, s_in: Optional[_np.ndarray] = None) -> None:
     """Initialise a :class:`~booz_xform_jax.core.Booz_xform` instance with VMEC data.
 
@@ -672,6 +699,8 @@ def read_wout(self, filename: str, flux: bool = False) -> None:
     bsubvmns0 = _np.asarray(ds.variables['bsubvmns'][:]) if self.asym else _np.zeros_like(bmnc0)
     # Number of radial surfaces; the coefficient arrays may be (mn_mode, radius)
     ns = self.ns_vmec or rmnc0.shape[0]
+    # Read with or without ``flux``: it sets the normalized flux of each surface.
+    phi_label = _np.asarray(ds.variables['phi'][:]) if 'phi' in ds.variables else None
     # Initialize variables for flux profiles
     phip0 = chi0 = pres0 = phi0 = None
     if flux:
@@ -727,6 +756,7 @@ def read_wout(self, filename: str, flux: bool = False) -> None:
         args.extend([phip0, chi0, pres0, phi0])
     # Call init_from_vmec on self
     init_from_vmec(self, *args)
+    _set_flux_labels(self, phi_label)
     # Set aspect ratio from stored value
     self.aspect = aspect0
 
@@ -858,6 +888,7 @@ def read_wout_data(self, wout, flux: bool = False) -> None:
         args.extend([phip0, chi0, pres0, phi0])
 
     init_from_vmec(self, *args)
+    _set_flux_labels(self, getattr(wout, "phi", phi0))
     self.aspect = aspect0
 
     return None

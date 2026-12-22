@@ -116,6 +116,8 @@ After :meth:`booz_xform_jax.Booz_xform.run`, the instance stores:
      - Current-like flux functions on the selected surfaces.
    * - ``s_b``
      - The normalized toroidal-flux locations of the transformed surfaces.
+       They follow ``phi`` in the wout, so they are not uniform when ``APHI`` is
+       nonlinear. Load with ``flux=True`` to keep them in the ``boozmn`` file.
 
 The NetCDF writer :meth:`write_boozmn` serializes these arrays into a
 ``boozmn_*.nc`` file.

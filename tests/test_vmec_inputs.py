@@ -169,6 +169,33 @@ def test_phip_is_half_mesh_phips_for_nonlinear_flux(tmp_path):
     np.testing.assert_allclose(np.asarray(b_int.phi), flux["phi"][1:], rtol=1e-13, atol=0)
 
 
+@pytest.mark.parametrize("edge", [1.0, -2.5])
+def test_surfaces_are_selected_by_toroidal_flux(tmp_path, edge):
+    # phi = x/2 + x^2/2 on the uniform VMEC mesh x: the surface at flux s sits at x = sqrt(1/4 + 2 s) - 1/2.
+    wout_src = TEST_DIR / "wout_li383_1.4m.nc"
+    native = Booz_xform()
+    native.read_wout(str(wout_src))
+    x_half = native.s_in
+    x = np.linspace(0.0, 1.0, x_half.size + 1)
+    np.testing.assert_array_equal(x_half, (1.0 / x_half.size) * (np.arange(x_half.size) + 0.5))
+    wout_nl = tmp_path / "wout_nonlinear_flux.nc"
+    _copy_wout(wout_src, wout_nl, overrides={"phi": edge * (x + x**2) / 2})
+    b = Booz_xform()
+    b.read_wout(str(wout_nl), flux=True)
+    b_data = Booz_xform()
+    b_data.read_wout_data(_wout_namespace(wout_nl))
+    for obj in (b, b_data):
+        np.testing.assert_allclose(obj.s_in, (x_half + x_half**2) / 2, rtol=0, atol=1e-14)
+        np.testing.assert_array_equal(np.asarray(obj.rmnc), np.asarray(native.rmnc))  # same mesh, new labels
+    b.register_surfaces(0.3)
+    assert b.compute_surfs == [int(np.argmin(np.abs(x_half - (np.sqrt(0.85) - 0.5))))]
+    b.mboz, b.nboz = 4, 2
+    b.run()
+    b.write_boozmn(str(tmp_path / "boozmn.nc"))
+    native.read_boozmn(str(tmp_path / "boozmn.nc"))
+    np.testing.assert_allclose(native.s_b, b.s_b, rtol=1e-14)
+
+
 def test_read_wout_data_prefers_half_grid_pres_over_presf():
     wout_path = TEST_DIR / "wout_li383_1.4m.nc"
     booz_ref = TEST_DIR / "boozmn_li383_1.4m.nc"
