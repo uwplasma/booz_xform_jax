@@ -181,6 +181,10 @@ def test_at_flux_on_the_mesh_is_the_mesh_surface(tmp_path) -> None:
         at.write_boozmn(str(tmp_path / "boozmn.nc"))
     with pytest.raises(ValueError, match="flux"):
         b.at_flux(0.0)
+    with pytest.raises(RuntimeError, match="original object"):
+        at.at_flux(0.5)
+    with pytest.raises(ValueError, match="increasing"):
+        interpolate_in_flux({}, b.s_in[::-1], 0.5, xm=b.xm, xm_nyq=b.xm_nyq)
 
 
 def test_at_flux_derivative_in_flux_matches_finite_differences() -> None:

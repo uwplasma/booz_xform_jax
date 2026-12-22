@@ -1282,10 +1282,14 @@ class Booz_xform:
         is differentiable in ``s``. For ``s`` on the half mesh the result is
         that of the mesh surface, bit for bit. The copy has no ``phip``,
         ``chi``, ``pres`` or ``phi`` and cannot be written to a ``boozmn``
-        file, which identifies surfaces by their VMEC mesh index.
+        file, which identifies surfaces by their VMEC mesh index. The flux of each
+        row is ``s_in`` of the copy; ``jlist`` and ``ns_b`` from
+        :meth:`run_jax` count the rows and do not give it.
         """
         if self.rmnc is None or self.s_in is None:
             raise RuntimeError("at_flux() requires the VMEC data to be loaded first")
+        if self._off_mesh:
+            raise RuntimeError("at_flux() interpolates from the VMEC mesh; call it on the original object")
         s = jnp.atleast_1d(jnp.asarray(s, dtype=jnp.float64))
         if not isinstance(s, jax.core.Tracer) and not bool(jnp.all((s > 0) & (s <= 1))):
             raise ValueError("Normalized toroidal flux values must lie in (0, 1]")

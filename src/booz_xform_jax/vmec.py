@@ -21,6 +21,7 @@ import numpy as _np
 from typing import Optional
 
 try:
+    import jax
     import jax.numpy as jnp
 except ImportError as e:  # pragma: no cover
     raise ImportError(
@@ -257,6 +258,8 @@ def interpolate_in_flux(fields, s_half, s, *, xm, xm_nyq):
     x, s = jnp.asarray(s_half, dtype=jnp.float64), jnp.atleast_1d(jnp.asarray(s, dtype=jnp.float64))
     if x.size < 4:
         raise ValueError("Interpolation in flux needs at least 4 half-mesh surfaces")
+    if not isinstance(x, jax.core.Tracer) and not bool(jnp.all(jnp.diff(x) > 0)):
+        raise ValueError("Interpolation in flux needs a strictly increasing half mesh s_half")
     rows = jnp.clip(jnp.searchsorted(x, s) - 2, 0, x.size - 4)[:, None] + jnp.arange(4)
     nodes, same = x[rows], jnp.eye(4, dtype=bool)
     gap = jnp.where(same, 1.0, nodes[:, :, None] - nodes[:, None, :])
