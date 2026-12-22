@@ -264,7 +264,9 @@ def _half_mesh_flux(phi):
 
 
 def _set_flux_labels(self, phi) -> None:
-    """Label the half-mesh surfaces by normalized toroidal flux where ``phi`` is nonlinear."""
+    """Label the half-mesh surfaces by normalized toroidal flux and keep ``phi`` for ``phi_b``."""
+    if phi is not None:
+        self.phi = jnp.asarray(phi, dtype=jnp.float64)[1:]
     s_half = _half_mesh_flux(phi)
     if s_half is not None:
         self.s_in = s_half

@@ -181,7 +181,7 @@ def test_surfaces_are_selected_by_toroidal_flux(tmp_path, edge):
     wout_nl = tmp_path / "wout_nonlinear_flux.nc"
     _copy_wout(wout_src, wout_nl, overrides={"phi": edge * (x + x**2) / 2})
     b = Booz_xform()
-    b.read_wout(str(wout_nl), flux=True)
+    b.read_wout(str(wout_nl))
     b_data = Booz_xform()
     b_data.read_wout_data(_wout_namespace(wout_nl))
     for obj in (b, b_data):
