@@ -267,6 +267,7 @@ def read_boozmn(self, filename: str) -> None:
     self.iota = jnp.asarray(d["iota_b"][1:], dtype=jnp.float64)
     self.Boozer_I_all = d["buco_b"][1:]
     self.Boozer_G_all = d["bvco_b"][1:]
+    self.phip = self.chi = self.pres = self.phi = None
     for name, attr in [('phip_b', 'phip'), ('chi_b', 'chi'), ('pres_b', 'pres'), ('phi_b', 'phi')]:
         if name in d:
             setattr(self, attr, jnp.asarray(d[name][1:], dtype=jnp.float64))

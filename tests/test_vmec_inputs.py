@@ -194,6 +194,12 @@ def test_surfaces_are_selected_by_toroidal_flux(tmp_path, edge):
     b.write_boozmn(str(tmp_path / "boozmn.nc"))
     native.read_boozmn(str(tmp_path / "boozmn.nc"))
     np.testing.assert_allclose(native.s_b, b.s_b, rtol=1e-14)
+    # A reused object drops the flux of the previous file when the next one has none.
+    b.phi = None
+    b.write_boozmn(str(tmp_path / "boozmn_no_phi.nc"))
+    native.read_boozmn(str(tmp_path / "boozmn_no_phi.nc"))
+    assert native.phi is None
+    np.testing.assert_allclose(native.s_b, x_half[b.compute_surfs], rtol=1e-14)
 
 
 def test_read_wout_data_prefers_half_grid_pres_over_presf():
