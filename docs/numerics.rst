@@ -155,7 +155,10 @@ Landreman-Sengupta-Plunk        C++ booz_xform      817        36, 11       9.5e
 Landreman-Sengupta-Plunk        booz_xform_jax      870        24, 18       1.3e-6
 ==============================  ==================  =========  ===========  ============
 
-The command line keeps the BOOZ_XFORM minimum of ``6 * mpol`` and
+The STELLOPT ratios above are larger in the poloidal direction; on these two
+equilibria the omitted toroidal harmonics set the error. Check convergence for
+``ntor`` of 1 or 2, where the default has fewer poloidal modes and few toroidal
+ones. The command line keeps the BOOZ_XFORM minimum of ``6 * mpol`` and
 ``2 * ntor - 1``.
 
 Plotting And Diagnostics
