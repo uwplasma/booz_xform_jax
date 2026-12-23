@@ -98,6 +98,7 @@ published BOOZ_XFORM theory and to the original implementation.
 
 from __future__ import annotations
 
+import copy
 import difflib
 
 import numpy as _np
@@ -120,9 +121,9 @@ except ImportError as e:  # pragma: no cover
         "jaxlib before using this module."
     ) from e
 
-from .vmec import init_from_vmec, read_wout, read_wout_data
+from .vmec import init_from_vmec, interpolate_in_flux, read_wout, read_wout_data
 from .io_utils import write_boozmn, read_boozmn
-from .jax_api import booz_xform_jax_impl, prepare_booz_xform_constants
+from .jax_api import _quadrature_orders, booz_xform_jax_impl, prepare_booz_xform_constants
 from .trig import _init_trig_np
 
 
@@ -205,8 +206,9 @@ class Booz_xform:
         VMEC input, read from the wout file.
 
     s_in : ndarray, shape (ns_in,)
-        Radial coordinate values on the VMEC half grid (excluding the
-        magnetic axis). This is stored as a NumPy array (host side)
+        Normalized toroidal flux on the VMEC half grid (excluding the
+        magnetic axis), from ``phi`` in the wout, so it is not uniform
+        when ``APHI`` is nonlinear. This is stored as a NumPy array (host side)
         so that we can use standard Python indexing and
         ``numpy.argmin`` when mapping floating-point s values to
         nearest indices.
@@ -370,6 +372,7 @@ class Booz_xform:
     _mode_list_key: Optional[tuple] = field(default=None, repr=False)
     _grid_key: Optional[tuple] = field(default=None, repr=False)
     ns_vmec: Optional[int] = field(default=None, repr=False, init=False)
+    _off_mesh: bool = field(default=False, repr=False)  # surfaces set by at_flux
 
     def __setattr__(self, name, value):
         # A misspelled setting (``b.mbozz = 20``) raises instead of being ignored.
@@ -526,7 +529,8 @@ class Booz_xform:
         following the grid-sizing logic from the original BOOZ_XFORM
         code, with the orders raised to the VMEC input orders
         ``(m_in, n_in)`` so that ``mboz`` or ``nboz`` below them does not
-        alias the VMEC fields.
+        alias the VMEC fields, and to the mean of ``mboz`` and ``nboz`` so that a large
+        difference between the two does not alias the Boozer kernel.
 
         For symmetric equilibria (``asym == False``) we exploit
         stellarator symmetry to restrict θ to [0, π] plus the end
@@ -552,8 +556,7 @@ class Booz_xform:
         if self.mboz is None or self.nboz is None:
             raise RuntimeError("mboz and nboz must be set before setting up grids")
 
-        m_quad = max(int(self.mboz), int(m_in))
-        n_quad = max(int(self.nboz), int(n_in))
+        m_quad, n_quad = _quadrature_orders(self.mboz, self.nboz, m_in, n_in)
 
         key = self._resolution_key() + (m_quad, n_quad)
         if self._prepared and self._grid_key == key:
@@ -1268,6 +1271,43 @@ class Booz_xform:
     # ------------------------------------------------------------------
     # Surface registration (unchanged API)
     # ------------------------------------------------------------------
+
+    def at_flux(self, s) -> "Booz_xform":
+        """
+        Return a copy whose surfaces are exactly the normalized toroidal fluxes ``s``.
+
+        :meth:`register_surfaces` moves a flux value to the nearest VMEC
+        half-mesh surface; this interpolates the VMEC spectra to ``s`` with
+        :func:`~booz_xform_jax.vmec.interpolate_in_flux`. :meth:`run` and
+        :meth:`run_jax` then transform those surfaces, and :meth:`run_jax`
+        is differentiable in ``s``. For ``s`` on the half mesh the result is
+        that of the mesh surface, bit for bit. The copy has no ``phip``,
+        ``chi``, ``pres`` or ``phi`` and cannot be written to a ``boozmn``
+        file, which identifies surfaces by their VMEC mesh index. The flux of each
+        row is ``s_in`` of the copy; ``jlist`` and ``ns_b`` from
+        :meth:`run_jax` count the rows and do not give it.
+        """
+        if self.rmnc is None or self.s_in is None:
+            raise RuntimeError("at_flux() requires the VMEC data to be loaded first")
+        if self._off_mesh:
+            raise RuntimeError("at_flux() interpolates from the VMEC mesh; call it on the original object")
+        s = jnp.atleast_1d(jnp.asarray(s, dtype=jnp.float64))
+        if not isinstance(s, jax.core.Tracer) and not bool(jnp.all((s > 0) & (s <= 1))):
+            raise ValueError("Normalized toroidal flux values must lie in (0, 1]")
+        names = ("rmnc", "rmns", "zmnc", "zmns", "lmnc", "lmns",
+                 "bmnc", "bmns", "bsubumnc", "bsubumns", "bsubvmnc", "bsubvmns")
+        fields = {name: jnp.asarray(getattr(self, name)).T for name in names if getattr(self, name) is not None}
+        fields = interpolate_in_flux(dict(fields, iota=self.iota), self.s_in, s, xm=self.xm, xm_nyq=self.xm_nyq)
+        out = copy.copy(self)
+        out.iota = fields.pop("iota")
+        for name, value in fields.items():
+            setattr(out, name, value.T)
+        zero = _np.flatnonzero((_np.asarray(self.xm_nyq) == 0) & (_np.asarray(self.xn_nyq) == 0))[0]
+        out.Boozer_I_all, out.Boozer_G_all = out.bsubumnc[zero], out.bsubvmnc[zero]
+        out.phip = out.chi = out.pres = out.phi = out.compute_surfs = None
+        out.bmnc_b = out.s_b = None
+        out.s_in, out.ns_in, out._off_mesh = s, int(s.size), True
+        return out
 
     def register_surfaces(self, s: Iterable[int | float] | int | float) -> None:
         """

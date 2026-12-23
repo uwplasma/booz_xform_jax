@@ -24,10 +24,11 @@ Grid Construction
 -----------------
 
 For a requested transform resolution ``(mboz, nboz)``, the code constructs
-BOOZ_XFORM-style angular grids with ``m_quad = max(mboz, m_vmec)`` and
-``n_quad = max(nboz, n_vmec)``, where ``m_vmec`` and ``n_vmec`` are the largest
-poloidal and toroidal (per field period) mode numbers of the VMEC spectra,
-Nyquist spectra included:
+BOOZ_XFORM-style angular grids with ``m_quad = max(mboz, m_vmec, mean)`` and
+``n_quad = max(nboz, n_vmec, mean)``, where ``m_vmec`` and ``n_vmec`` are the
+largest poloidal and toroidal (per field period) mode numbers of the VMEC
+spectra, Nyquist spectra included, and ``mean`` is ``(mboz + nboz + 1) // 2``.
+Without toroidal modes ``n_quad`` is 0:
 
 - ``ntheta_full = 2 * (2 * m_quad + 1)``,
 - ``nzeta_full = 2 * (2 * n_quad + 1)`` when ``n_quad > 0``, else 1,
@@ -40,9 +41,9 @@ These conventions are implemented in
 Differences from the C++ and Fortran booz_xform
 -----------------------------------------------
 
-Two results differ from those of the C++ booz_xform on standard VMEC input.
+Three results differ from those of the C++ booz_xform on standard VMEC input.
 Each follows from the Boozer-coordinate definitions and is checked in
-``tests/test_vmec_inputs.py``. A third applies only to a non-uniform
+``tests/test_vmec_inputs.py``. A fourth applies only to a non-uniform
 ``s_in``: the m = 1 axis extrapolation uses the actual mesh spacing, where
 the C++ weights 1.5 and -0.5 hold for a uniform mesh.
 
@@ -50,10 +51,10 @@ Quadrature below the VMEC orders. The C++ and Fortran codes size the grid
 from ``mboz`` and ``nboz`` alone (``nzeta = 1`` when ``nboz = 0``). When
 ``mboz`` or ``nboz`` is below the VMEC orders, that grid aliases the VMEC
 fields, and the low-order Boozer modes carry the aliasing error.
-booz_xform_jax raises the grid to the VMEC orders. With ``mboz >= m_vmec`` and
-``nboz >= n_vmec`` the grid is the same, and every output array is
-bit-identical to the one from the C++ grid sizing. Maximum absolute error of
-``bmnc_b`` over all surfaces against a converged run (``mboz, nboz = 60, 36``
+booz_xform_jax raises the grid to the VMEC orders. With ``mboz >= m_vmec``,
+``nboz >= n_vmec`` and ``mboz`` equal to ``nboz`` the grid is the same, and
+every output array is bit-identical to the one from the C++ grid sizing.
+Maximum absolute error of ``bmnc_b`` over all surfaces against a converged run (``mboz, nboz = 60, 36``
 or more, converged to 2e-14):
 
 ========================================  ============  ===============  ===============
@@ -61,7 +62,7 @@ Equilibrium (VMEC orders m, n)            mboz, nboz    C++ booz_xform   booz_xf
 ========================================  ============  ===============  ===============
 li383 (8, 5)                              4, 4          3.3e-4           8.3e-9
 li383 (8, 5)                              6, 3          6.3e-5           2.3e-8
-li383 (8, 5)                              12, 0         2.4e-1           7.8e-9
+li383 (8, 5)                              12, 0         2.4e-1           6.1e-10
 Landreman-Sengupta-Plunk, lasym (9, 8)    4, 4          3.1e-7           2.7e-15
 Landreman-Sengupta-Plunk, lasym (9, 8)    12, 0         4.3e-2           1.6e-15
 Up-down asymmetric tokamak (11, 0)        4, 0          2.7e-4           2.7e-15
@@ -69,8 +70,17 @@ Circular tokamak (11, 0)                  4, 0          5.9e-6           3.7e-15
 ========================================  ============  ===============  ===============
 
 On li383, ``bmnc_b`` has a maximum of 1.7 T, so 3.3e-4 is a relative error
-of 1.9e-4. The larger grid costs time only in this regime: ``run()`` on
-li383 with ``mboz = nboz = 4`` takes 6 ms instead of 4 ms.
+of 1.9e-4. The larger grid costs time: ``run()`` on li383 with
+``mboz = nboz = 4`` takes 6 ms instead of 4 ms.
+
+Quadrature for unequal ``mboz`` and ``nboz``. The Boozer kernel also varies in
+zeta through ``theta_B``, the faster the larger m is, so a zeta grid sized from
+a much smaller ``nboz`` aliases the high-m modes. booz_xform_jax raises both
+orders to the mean of the two numbers; the C++ and Fortran codes do not, and
+results differ from theirs by that aliasing error. On li383 with
+``mboz, nboz = 32, 5`` the maximum absolute error of ``bmnc_b`` over all
+surfaces is 2.0e-5 T with the smaller grid and 1.9e-14 T here. The transform
+takes 2 to 4 times longer when ``mboz`` is 3 or more times ``nboz``.
 
 ``phip_b``. booz_xform_jax sets ``phip_b`` to the VMEC half-mesh ``phips``,
 which is ``signgs * dphi/ds / (2 pi)`` and is the value the Fortran
