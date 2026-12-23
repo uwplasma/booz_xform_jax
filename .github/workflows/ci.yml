@@ -6,6 +6,9 @@ on:
       - main
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # Weekly, one job on the newest JAX, so that a new release is tested without a push.
+  schedule:
+    - cron: "47 6 * * 1"
 
 # A new push to a pull request cancels the superseded run; a push to main is
 # never cancelled.
@@ -78,7 +81,7 @@ jobs:
 
   smoke:
     needs: changes
-    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'schedule' && !github.event.pull_request.draft
     name: Smoke (hosted)
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') || 'ubuntu-latest' }}
     timeout-minutes: 15
@@ -131,14 +134,14 @@ jobs:
     # Fork PRs run on hosted Ubuntu, never on the self-hosted runners. The
     # repository variable CI_RUNS_ON (JSON runner label or label list)
     # overrides the default runner for same-repository runs.
-    runs-on: ${{ (vars.CI_RUNS_ON && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"')) || (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && matrix.python-version == '3.12')) && fromJSON('["self-hosted","macOS","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'schedule' && 'ubuntu-latest' || (vars.CI_RUNS_ON && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"')) || (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && matrix.python-version == '3.12')) && fromJSON('["self-hosted","macOS","ARM64"]') || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
       JAX_PLATFORM_NAME: cpu
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        python-version: ${{ fromJSON(github.event_name == 'schedule' && '["3.12"]' || '["3.10", "3.11", "3.12"]') }}
 
     steps:
       - name: Cap threads per job
@@ -204,7 +207,7 @@ jobs:
 
 
   docs:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'schedule' && !github.event.pull_request.draft
     name: Docs
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') || 'ubuntu-latest' }}
     timeout-minutes: 15

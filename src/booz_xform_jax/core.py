@@ -123,7 +123,7 @@ except ImportError as e:  # pragma: no cover
 
 from .vmec import init_from_vmec, interpolate_in_flux, read_wout, read_wout_data
 from .io_utils import write_boozmn, read_boozmn
-from .jax_api import booz_xform_jax_impl, prepare_booz_xform_constants
+from .jax_api import _quadrature_orders, booz_xform_jax_impl, prepare_booz_xform_constants
 from .trig import _init_trig_np
 
 
@@ -528,7 +528,8 @@ class Booz_xform:
         following the grid-sizing logic from the original BOOZ_XFORM
         code, with the orders raised to the VMEC input orders
         ``(m_in, n_in)`` so that ``mboz`` or ``nboz`` below them does not
-        alias the VMEC fields.
+        alias the VMEC fields, and to the mean of ``mboz`` and ``nboz`` so that a large
+        difference between the two does not alias the Boozer kernel.
 
         For symmetric equilibria (``asym == False``) we exploit
         stellarator symmetry to restrict θ to [0, π] plus the end
@@ -554,8 +555,7 @@ class Booz_xform:
         if self.mboz is None or self.nboz is None:
             raise RuntimeError("mboz and nboz must be set before setting up grids")
 
-        m_quad = max(int(self.mboz), int(m_in))
-        n_quad = max(int(self.nboz), int(n_in))
+        m_quad, n_quad = _quadrature_orders(self.mboz, self.nboz, m_in, n_in)
 
         key = self._resolution_key() + (m_quad, n_quad)
         if self._prepared and self._grid_key == key:
