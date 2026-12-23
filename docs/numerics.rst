@@ -154,7 +154,7 @@ aliasing and poor recovery of high-order Boozer harmonics. In practice:
 When ``mboz`` and ``nboz`` are not set, ``run`` and ``run_jax`` use
 ``4 * mpol`` and ``3 * ntor``, or ``6 * mpol`` and 0 when ``ntor = 0``. The C++
 booz_xform uses ``6 * mpol`` and ``2 * ntor - 1``. The largest sum of omitted
-\|B\| harmonics over the plasma, at nearly the same cost:
+\|B\| harmonics over the plasma:
 
 ==============================  ==================  =========  ===========  ============
 Equilibrium                     Default of          Modes      mboz, nboz   Omitted, T
