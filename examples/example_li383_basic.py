@@ -37,7 +37,7 @@ from booz_xform_jax import plots
 
 WOUT = Path(__file__).resolve().parents[1] / "tests/test_files/wout_li383_1.4m.nc"
 S = 0.5
-MBOZ = None  # None: 6 * mpol and max(2 * ntor - 1, 0), as the C++ booz_xform.
+MBOZ = None  # None: 4 * mpol and 3 * ntor (6 * mpol and 0 for a tokamak).
 NBOZ = None
 SHOW = True
 SURFPLOT_FILE = None

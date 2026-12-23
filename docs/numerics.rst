@@ -152,7 +152,24 @@ aliasing and poor recovery of high-order Boozer harmonics. In practice:
   transform resolution.
 
 When ``mboz`` and ``nboz`` are not set, ``run`` and ``run_jax`` use
-``6 * mpol`` and ``max(2 * ntor - 1, 0)``, the defaults of the C++ booz_xform.
+``4 * mpol`` and ``3 * ntor``, or ``6 * mpol`` and 0 when ``ntor = 0``. The C++
+booz_xform uses ``6 * mpol`` and ``2 * ntor - 1``. The largest sum of omitted
+\|B\| harmonics over the plasma:
+
+==============================  ==================  =========  ===========  ============
+Equilibrium                     Default of          Modes      mboz, nboz   Omitted, T
+==============================  ==================  =========  ===========  ============
+li383                           C++ booz_xform      1017       54, 9        5.4e-4
+li383                           booz_xform_jax      1101       36, 15       1.2e-5
+Landreman-Sengupta-Plunk        C++ booz_xform      817        36, 11       9.5e-5
+Landreman-Sengupta-Plunk        booz_xform_jax      870        24, 18       1.3e-6
+==============================  ==================  =========  ===========  ============
+
+The STELLOPT ratios above are larger in the poloidal direction; on these two
+equilibria the omitted toroidal harmonics set the error. Check convergence for
+``ntor`` of 1 or 2, where the default has fewer poloidal modes and few toroidal
+ones. The command line keeps the BOOZ_XFORM minimum of ``6 * mpol`` and
+``2 * ntor - 1``.
 
 Plotting And Diagnostics
 ------------------------

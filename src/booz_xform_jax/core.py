@@ -270,9 +270,10 @@ class Booz_xform:
 
     mboz, nboz : int
         Maximum poloidal and toroidal mode numbers in the *Boozer*
-        spectrum. If not set by the user, these default to ``6 * mpol``
-        and ``max(2 * ntor - 1, 0)``, the defaults of the C++ booz_xform
-        (``init_from_vmec``) and of this package's command-line driver.
+        spectrum. If not set by the user, these default to ``4 * mpol``
+        and ``3 * ntor``, or ``6 * mpol`` and 0 when ``ntor = 0``. The
+        command line keeps the BOOZ_XFORM minimum of ``6 * mpol`` and
+        ``2 * ntor - 1``.
 
     mnboz : int
         Total number of Boozer harmonics retained. The enumeration
@@ -643,16 +644,16 @@ class Booz_xform:
         # ------------------------------------------------------------------
         # Boozer mode lists and grids
         # ------------------------------------------------------------------
-        # Default Boozer resolution: that of the C++ booz_xform.
         if self.mboz is None:
             if self.mpol is None:
                 raise RuntimeError("mboz is not set and mpol is not available")
-            self.mboz = 6 * int(self.mpol)
+            # An axisymmetric |B| has only poloidal harmonics and needs more of them.
+            self.mboz = (4 if self.ntor else 6) * int(self.mpol)
 
         if self.nboz is None:
             if self.ntor is None:
                 raise RuntimeError("nboz is not set and ntor is not available")
-            self.nboz = max(2 * int(self.ntor) - 1, 0)
+            self.nboz = 3 * int(self.ntor)
 
         if self._mode_lists_stale():
             self._prepare_mode_lists()
@@ -1197,15 +1198,15 @@ class Booz_xform:
         else:
             compute_surfs = _check_surfaces(self.compute_surfs, int(self.ns_in))
 
-        # Default Boozer resolution: that of the C++ booz_xform.
         if self.mboz is None:
             if self.mpol is None:
                 raise RuntimeError("mboz is not set and mpol is not available")
-            self.mboz = 6 * int(self.mpol)
+            # An axisymmetric |B| has only poloidal harmonics and needs more of them.
+            self.mboz = (4 if self.ntor else 6) * int(self.mpol)
         if self.nboz is None:
             if self.ntor is None:
                 raise RuntimeError("nboz is not set and ntor is not available")
-            self.nboz = max(2 * int(self.ntor) - 1, 0)
+            self.nboz = 3 * int(self.ntor)
 
         if self._mode_lists_stale():
             self._prepare_mode_lists()

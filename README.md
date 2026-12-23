@@ -41,7 +41,7 @@ bx.run()
 bx.write_boozmn("boozmn_mycase.nc")
 ```
 
-`register_surfaces` takes values of the normalized toroidal flux s, or integer surface indices. Unless `bx.mboz` and `bx.nboz` are set, the transform uses `6 * mpol` poloidal and `max(2 * ntor - 1, 0)` toroidal Boozer modes, as the C++ booz_xform does. The repository has sample equilibria in `tests/test_files`, for example `wout_li383_1.4m.nc`. The Python workflow runs quietly by default. Use `Booz_xform(verbose=1)` for I/O details, the selected surface indices, and per-surface accuracy diagnostics.
+`register_surfaces` takes values of the normalized toroidal flux s, or integer surface indices. Unless `bx.mboz` and `bx.nboz` are set, the transform uses `4 * mpol` poloidal and `3 * ntor` toroidal Boozer modes (`6 * mpol` and 0 when `ntor = 0`). The C++ booz_xform uses `6 * mpol` and `2 * ntor - 1`; set these to reproduce its mode list. The repository has sample equilibria in `tests/test_files`, for example `wout_li383_1.4m.nc`. The Python workflow runs quietly by default. Use `Booz_xform(verbose=1)` for I/O details, the selected surface indices, and per-surface accuracy diagnostics.
 
 Use `bx.run_jax()` or the [functional API](docs/api.rst) for compiled transforms and `jax.grad`, `jax.jvp` and `jax.vmap`. `run_jax` differentiates with respect to the spectra stored on `bx` (`rmnc`, `lmns`, `bmnc`, `iota`, ...). `read_wout` and `read_wout_data` convert on the host; to differentiate from VMEC output arrays held in memory, pass them through `vmec_half_mesh` to the functional API. [Examples](docs/examples.rst) cover geometry, resolution scans and optimization.
 
