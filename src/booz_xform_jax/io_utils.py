@@ -22,6 +22,9 @@ except ImportError as e:  # pragma: no cover
         "jaxlib before using this module."
     ) from e
 
+from .vmec import _set_flux_labels
+
+
 def write_boozmn(self, filename: str) -> None:
     """Write the computed Boozer Fourier spectra to a ``boozmn`` NetCDF file.
 
@@ -264,6 +267,7 @@ def read_boozmn(self, filename: str) -> None:
     self.iota = jnp.asarray(d["iota_b"][1:], dtype=jnp.float64)
     self.Boozer_I_all = d["buco_b"][1:]
     self.Boozer_G_all = d["bvco_b"][1:]
+    self.phip = self.chi = self.pres = self.phi = None
     for name, attr in [('phip_b', 'phip'), ('chi_b', 'chi'), ('pres_b', 'pres'), ('phi_b', 'phi')]:
         if name in d:
             setattr(self, attr, jnp.asarray(d[name][1:], dtype=jnp.float64))
@@ -276,9 +280,9 @@ def read_boozmn(self, filename: str) -> None:
         self.bmns_b = self.rmns_b = self.zmnc_b = self.numnc_b = self.gmns_b = None
     self.Boozer_I = _np.asarray(self.Boozer_I_all)[self.compute_surfs]
     self.Boozer_G = _np.asarray(self.Boozer_G_all)[self.compute_surfs]
-    if self.s_in is None:
-        full_grid = _np.linspace(0.0, 1.0, ns_in_plus_1)
-        self.s_in = 0.5 * (full_grid[:-1] + full_grid[1:])
+    full_grid = _np.linspace(0.0, 1.0, ns_in_plus_1)
+    self.s_in = 0.5 * (full_grid[:-1] + full_grid[1:])
+    _set_flux_labels(self, d.get("phi_b"))
     self.s_b = _np.asarray(self.s_in)[self.compute_surfs]
     if self.verbose > 0:
         print("[booz_xform_jax] Finished reading boozmn file")

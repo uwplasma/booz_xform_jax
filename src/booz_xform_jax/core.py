@@ -205,8 +205,9 @@ class Booz_xform:
         VMEC input, read from the wout file.
 
     s_in : ndarray, shape (ns_in,)
-        Radial coordinate values on the VMEC half grid (excluding the
-        magnetic axis). This is stored as a NumPy array (host side)
+        Normalized toroidal flux on the VMEC half grid (excluding the
+        magnetic axis), from ``phi`` in the wout, so it is not uniform
+        when ``APHI`` is nonlinear. This is stored as a NumPy array (host side)
         so that we can use standard Python indexing and
         ``numpy.argmin`` when mapping floating-point s values to
         nearest indices.

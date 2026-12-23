@@ -91,22 +91,20 @@ class WriteReadTest(unittest.TestCase):
                     np.testing.assert_allclose(b1.iota, b2.iota, rtol=rtol, atol=atol)
                     np.testing.assert_allclose(b1.Boozer_G_all, b2.Boozer_G_all, rtol=rtol, atol=atol)
                     np.testing.assert_allclose(b1.Boozer_I_all, b2.Boozer_I_all, rtol=rtol, atol=atol)
+                    np.testing.assert_allclose(b1.phi, b2.phi, rtol=rtol, atol=atol)
                     if flux:
                         np.testing.assert_allclose(b1.phip, b2.phip, rtol=rtol, atol=atol)
                         np.testing.assert_allclose(b1.chi, b2.chi, rtol=rtol, atol=atol)
                         np.testing.assert_allclose(b1.pres, b2.pres, rtol=rtol, atol=atol)
-                        np.testing.assert_allclose(b1.phi, b2.phi, rtol=rtol, atol=atol)
                         np.testing.assert_allclose(b1.toroidal_flux, b2.toroidal_flux, rtol=rtol, atol=atol)
                     else:
-                        # When flux data are not read, these arrays are empty or zero
+                        # Without flux=True only phi is kept, which places the surfaces
                         self.assertTrue(b1.phip is None or len(b1.phip) == 0)
                         self.assertTrue(b2.phip is None or b2.phip == 0)
                         self.assertTrue(b1.chi is None or len(b1.chi) == 0)
                         self.assertTrue(b2.chi is None or b2.chi == 0)
                         self.assertTrue(b1.pres is None or len(b1.pres) == 0)
                         self.assertTrue(b2.pres is None or b2.pres == 0)
-                        self.assertTrue(b1.phi is None or len(b1.phi) == 0)
-                        self.assertTrue(b2.phi is None or b2.phi == 0)
                         self.assertEqual(b1.toroidal_flux, 0)
                         self.assertEqual(b2.toroidal_flux, 0)
                     # Cleanup
