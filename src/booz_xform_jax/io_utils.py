@@ -47,6 +47,8 @@ def write_boozmn(self, filename: str) -> None:
     # Ensure run() has been called
     if self.bmnc_b is None:
         raise RuntimeError("run() must be called before write_boozmn()")
+    if self._off_mesh:
+        raise ValueError("A boozmn file identifies surfaces by VMEC mesh index and cannot hold at_flux() surfaces")
     if self.verbose > 0:
         print(f"[booz_xform_jax] Writing boozmn file: {filename}")
     # Prepare sizes
@@ -256,7 +258,7 @@ def read_boozmn(self, filename: str) -> None:
     if self.verbose > 0:
         print(f"[booz_xform_jax] Reading boozmn file: {filename}")
     d = load_boozmn(filename)
-    self.asym = d["lasym"]
+    self.asym, self._off_mesh = d["lasym"], False
     ns_in_plus_1 = d["iota_b"].shape[0]
     self.ns_in = ns_in_plus_1 - 1
     self.ns_b, self.mnboz = d["bmnc_b"].shape
