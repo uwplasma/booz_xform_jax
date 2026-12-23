@@ -276,12 +276,26 @@ def _prepare_mode_lists(mboz: int, nboz: int, nfp: int) -> Tuple[jnp.ndarray, jn
     return jnp.asarray(m_list, dtype=jnp.int32), jnp.asarray(n_list, dtype=jnp.int32)
 
 
+def _quadrature_orders(mboz: int, nboz: int, m_in: int = 0, n_in: int = 0) -> Tuple[int, int]:
+    """Poloidal and toroidal orders of the (theta, zeta) grid.
+
+    Each is at least the requested Boozer order and the VMEC input order. The
+    kernel cos(m theta_B - n zeta_B) also varies in zeta through theta_B, the
+    faster the larger m is, and in theta through zeta_B, so neither order is
+    below the mean of ``mboz`` and ``nboz``. An axisymmetric case keeps one
+    zeta point.
+    """
+    mean = (int(mboz) + int(nboz) + 1) // 2
+    m_quad = max(int(mboz), int(m_in), mean)
+    n_quad = max(int(nboz), int(n_in))
+    return m_quad, max(n_quad, mean) if n_quad > 0 else 0
+
+
 def _prepare_grids(
     mboz: int, nboz: int, nfp: int, asym: bool, *, m_in: int = 0, n_in: int = 0
 ) -> Tuple[int, int, int, jnp.ndarray, jnp.ndarray]:
-    """Flattened (theta, zeta) grids as in BOOZ_XFORM, with orders raised to at least (m_in, n_in)."""
-    m_quad = max(int(mboz), int(m_in))
-    n_quad = max(int(nboz), int(n_in))
+    """Flattened (theta, zeta) grids as in BOOZ_XFORM, with orders from ``_quadrature_orders``."""
+    m_quad, n_quad = _quadrature_orders(mboz, nboz, m_in, n_in)
     ntheta_full = 2 * (2 * m_quad + 1)
     nzeta_full = 2 * (2 * n_quad + 1) if n_quad > 0 else 1
     nu2_b = ntheta_full // 2 + 1

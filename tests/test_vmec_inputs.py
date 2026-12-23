@@ -424,3 +424,24 @@ def test_low_order_spectra_match_resolved_run(name, low, high, atol):
         np.testing.assert_allclose(getattr(lo, key), getattr(hi, key)[idx], rtol=0, atol=atol, err_msg=key)
     jax_lo = lo.run_jax(jit=False)
     np.testing.assert_allclose(np.asarray(jax_lo["bmnc_b"]).T, hi.bmnc_b[idx], rtol=0, atol=atol)
+
+
+@pytest.mark.parametrize(("mboz", "nboz"), [(32, 5), (6, 24)])
+def test_unequal_mode_numbers_do_not_alias(mboz, nboz):
+    """Unequal ``mboz`` and ``nboz`` give the modes of a run with both large."""
+
+    def transform(m, n):
+        b = Booz_xform(verbose=0)
+        b.read_wout(str(TEST_DIR / "wout_li383_1.4m.nc"))
+        b.mboz, b.nboz, b.compute_surfs = m, n, [31]
+        b.run()
+        return b, b.run_jax(jit=False)
+
+    ref, _ = transform(40, 40)
+    got, got_jax = transform(mboz, nboz)
+    index = {mode: i for i, mode in enumerate(zip(ref.xm_b, ref.xn_b))}
+    common = [index[mode] for mode in zip(got.xm_b, got.xn_b)]
+    for name in ("bmnc_b", "rmnc_b", "zmns_b", "numns_b"):
+        want = np.asarray(getattr(ref, name))[common, 0]
+        np.testing.assert_allclose(np.asarray(getattr(got, name))[:, 0], want, rtol=0, atol=1e-11)
+        np.testing.assert_allclose(np.asarray(got_jax[name])[0], want, rtol=0, atol=1e-11)
